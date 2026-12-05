@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login - Dash Comercial - Grupo Spaini Alves</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='icone.png') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body class="login-body">
+  <div class="login-card">
+    <div class="login-brand-center">
+      <img src="{{ url_for('static', filename='icone.png') }}" alt="Ícone" class="login-icon" />
+      <div class="login-title-main">Dash Comercial</div>
+      <div class="login-title-sub">Grupo Spaini Alves</div>
+    </div>
+    <p class="subtitle">Acesse com seu usuário e senha cadastrados</p>
+
+    {% if erro %}
+      <div class="alert-danger">{{ erro }}</div>
+    {% endif %}
+
+    <form method="POST" class="login-form">
+      <label for="username">Usuário</label>
+      <input id="username" name="username" type="text" required autofocus />
+
+      <label for="password">Senha</label>
+      <input id="password" name="password" type="password" required />
+
+      <button type="submit" class="btn-primary">Entrar</button>
+    </form>
+  </div>
+</body>
+</html>
