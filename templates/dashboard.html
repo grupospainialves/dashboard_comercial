@@ -23,7 +23,7 @@
     <div class="top-actions">
       <div class="loja-filter-box">
         <label for="filtro-loja">Loja:</label>
-        <select id="filtro-loja">
+        <select id="filtro-loja" {% if loja_permitida %}disabled{% endif %}>
           {% for l in filtros.lojas %}
             <option value="{{ l }}">{{ l }}</option>
           {% endfor %}
@@ -43,7 +43,7 @@
           <span class="badge-alerta">Crítico</span>
         </div>
         <div class="storytelling">
-          <strong>Análise e Plano de Ação:</strong> Mostra as peças com embarque anteriores e status Pendente ou Suspensa. Verifique se a loja precisa urgente desses produtos; se sim, abra chamado via <strong>SAF</strong> solicitando agilidade no faturamento e encaminhe o número do chamado para a <strong>Clarissa</strong>.
+          <strong>Análise e Plano de Ação:</strong> Mostra as peças com embarque anterior à data atual e status Pendente ou Suspensa, ordenadas por Artigo de A a Z. Verifique se a loja precisa urgente desses produtos; se sim, abra chamado via <strong>SAF</strong> solicitando agilidade no faturamento e encaminhe o número do chamado para a <strong>Clarissa</strong>.
         </div>
         <div class="table-wrap">
           <table id="tbl-ind1">
@@ -64,7 +64,7 @@
           <span class="badge-alerta">Crítico</span>
         </div>
         <div class="storytelling">
-          <strong>Análise e Plano de Ação:</strong> Agrupa as peças atrasadas por mês e ano de embarque para status Pendente ou Suspensa. Verifique se a loja precisa urgente desses produtos; caso precise, abra chamado via <strong>SAF</strong> pedindo agilidade no faturamento e encaminhe o número do chamado para a <strong>Clarissa</strong>.
+          <strong>Análise e Plano de Ação:</strong> Agrupa as peças atrasadas por mês e ano de embarque (ex.: 1026, 1126, sem quinzena) para status Pendente ou Suspensa. Verifique se a loja precisa urgente desses produtos; caso precise, abra chamado via <strong>SAF</strong> pedindo agilidade no faturamento e encaminhe o número do chamado para a <strong>Clarissa</strong>.
         </div>
         <div class="chart-box">
           <canvas id="chart-ind2"></canvas>
@@ -96,7 +96,7 @@
           </label>
         </div>
         <div class="storytelling">
-          <strong>Análise e Plano de Ação:</strong> Exibe o estoque físico com mais de 45 dias sem venda (desconsiderando o código 999) por Grupo. Investigue por que esses produtos estão encalhados — defeito na peça, preço acima do mercado, peça não exposta, mal posicionada na loja ou falta de oferta ativa — e crie um plano de ação. Todos os produtos devem ser vendidos!
+          <strong>Análise e Plano de Ação:</strong> Exibe o estoque físico com mais de 45 dias sem venda (desconsiderando o código 999) por Grupo. Investigue por que esses produtos estão encalhados — defeito na peça, preço acima do mercado, peça não exposta, mal posicionada (escondida) na loja ou falta de oferta ativa — e crie um plano de ação. Todos os produtos devem ser vendidos!
         </div>
         <div class="chart-box">
           <canvas id="chart-ind3"></canvas>
@@ -125,7 +125,7 @@
           </label>
         </div>
         <div class="storytelling">
-          <strong>Análise e Plano de Ação:</strong> Reúne os itens em estoque físico “Sem venda” por Pirâmide. Verifique por que ainda não tiveram nenhuma venda e monte um plano de ação para vendê-los rápido, evitando que virem não-comerciais e gerem perda de margem.
+          <strong>Análise e Plano de Ação:</strong> Reúne os itens em estoque físico com “Sem venda” na última venda por Pirâmide. Verifique por que ainda não tiveram nenhuma venda e monte um plano de ação para vendê-los rápido, evitando que virem não-comerciais e gerem perda de margem.
         </div>
         <div class="chart-box">
           <canvas id="chart-ind4"></canvas>
@@ -180,7 +180,7 @@
         </label>
       </div>
       <div class="storytelling">
-        <strong>Análise e Plano de Ação:</strong> Top 15 produtos consolidados de <em>Produto/Cor</em>, com filtros de período (<em>Ano</em> e <em>Mês</em>), <em>Grupo</em>, <em>Gênero</em> e <em>Negócio</em>, e alternância entre quantidade vendida (<em>Peças – Líquido</em>) e faturamento (<em>Venda - Valor Líquido</em>). Monitore o estoque desses itens com atenção: como são os mais vendidos, a falta em estoque gera perda de venda. Avise a <strong>Glaucia</strong> sempre que identificar necessidade de reposição.
+        <strong>Análise e Plano de Ação:</strong> Top 15 produtos consolidados pelos 4 primeiros caracteres de <em>Produto/Cor</em>, com filtros de período (<em>Ano</em> e <em>Mês</em>), <em>Grupo</em>, <em>Gênero</em> e <em>Negócio</em>, e alternância entre quantidade vendida (<em>Peças – Líquido</em>) e faturamento (<em>Venda - Valor Líquido</em>). Monitore o estoque desses itens com atenção: como são os mais vendidos, a falta em estoque gera perda de venda. Avise a <strong>Glaucia</strong> sempre que identificar necessidade de reposição.
       </div>
       <div class="table-wrap">
         <table id="tbl-ind5">
@@ -190,6 +190,9 @@
               <th>Produto</th>
               <th>Descrição do produto</th>
               <th id="th-ind5-metrica">Peças – Líquido</th>
+              <th>Estoque Físico</th>
+              <th>Estoque em Trânsito</th>
+              <th>Pendente</th>
             </tr>
           </thead>
           <tbody></tbody>
@@ -204,7 +207,7 @@
         <span class="badge-alerta">Faturamento</span>
       </div>
       <div class="storytelling">
-        <strong>Análise e Plano de Ação:</strong> Consolida peças com status Pendente ou Suspensa (inclusive atrasadas) agrupadas pelo produto do <em>Artigo</em> e por mês/ano de <em>Embarque</em>. Verifique se a loja está precisando urgente de algum desses produtos (“perdendo venda” por falta dele). Se a urgência for real, solicite antecipação de faturamento à diretoria — sempre avaliando antes, pois antecipar faturamento impacta o fluxo de caixa.
+        <strong>Análise e Plano de Ação:</strong> Consolida peças com status Pendente ou Suspensa (inclusive atrasadas) agrupadas pelos 4 primeiros caracteres do <em>Artigo</em> e por mês/ano de <em>Embarque</em> (ex.: 1026). Verifique se a loja está precisando urgente de algum desses produtos (“perdendo venda” por falta dele). Se a urgência for real, solicite antecipação de faturamento à diretoria — sempre avaliando antes, pois antecipar faturamento impacta o fluxo de caixa.
       </div>
       <div class="table-wrap">
         <table id="tbl-ind6">
@@ -222,9 +225,15 @@
   </main>
 
   <script>
+    const LOJA_PERMITIDA = "{{ loja_permitida or '' }}";
     let metricaInd5 = "pecas";
     let chart2 = null, chart3 = null, chart4 = null;
     let ultimoDados = { ind1: [], ind2: [], ind3: [], ind4: [], ind5: [], ind6: [] };
+
+    function getLojaSelecionada() {
+      if (LOJA_PERMITIDA) return LOJA_PERMITIDA;
+      return document.getElementById("filtro-loja").value;
+    }
 
     function fmtNum(val, isMoeda = false) {
       if (isMoeda) {
@@ -262,7 +271,7 @@
 
     async function atualizarDashboard() {
       const params = new URLSearchParams({
-        loja: document.getElementById("filtro-loja").value,
+        loja: getLojaSelecionada(),
         i3_col_com: document.getElementById("i3-col-com").value,
         i3_colecao: document.getElementById("i3-colecao").value,
         i4_col_com: document.getElementById("i4-col-com").value,
@@ -329,9 +338,12 @@
               <td>${r.Produto}</td>
               <td>${r.Descricao}</td>
               <td>${fmtNum(r.Valor, isValor)}</td>
+              <td>${fmtNum(r.Estoque_Fisico)}</td>
+              <td>${fmtNum(r.Estoque_Transito)}</td>
+              <td>${fmtNum(r.Pendente)}</td>
             </tr>
           `).join("")
-        : `<tr><td colspan="4">Nenhum produto encontrado para os filtros selecionados.</td></tr>`;
+        : `<tr><td colspan="7">Nenhum produto encontrado para os filtros selecionados.</td></tr>`;
 
       // Indicador 6: fundo branco por padrão; destaca apenas quando atrasado
       const tb6 = document.querySelector("#tbl-ind6 tbody");
@@ -385,7 +397,7 @@
       const { jsPDF } = window.jspdf;
       const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
 
-      const loja = document.getElementById("filtro-loja").value;
+      const loja = getLojaSelecionada();
       const i3Col = document.getElementById("i3-col-com").value;
       const i3Colecao = document.getElementById("i3-colecao").value;
       const i4Col = document.getElementById("i4-col-com").value;
@@ -464,13 +476,29 @@
       y = addSectionTitle(doc, `5. Ranking dos 15 Produtos Mais Vendidos (${metricaTexto})`, y);
       doc.autoTable({
         startY: y,
-        head: [["Classificação", "Produto", "Descrição do produto", metricaTexto]],
+        head: [[
+          "Classificação",
+          "Produto",
+          "Descrição do produto",
+          metricaTexto,
+          "Estoque Físico",
+          "Estoque em Trânsito",
+          "Pendente"
+        ]],
         body: ultimoDados.ind5.length
-          ? ultimoDados.ind5.map(r => [r.Classificacao, r.Produto, r.Descricao, fmtNum(r.Valor, isValor)])
-          : [["-", "-", "Nenhum produto encontrado para os filtros selecionados.", "-"]],
+          ? ultimoDados.ind5.map(r => [
+              r.Classificacao,
+              r.Produto,
+              r.Descricao,
+              fmtNum(r.Valor, isValor),
+              fmtNum(r.Estoque_Fisico),
+              fmtNum(r.Estoque_Transito),
+              fmtNum(r.Pendente)
+            ])
+          : [["-", "-", "Nenhum produto encontrado para os filtros selecionados.", "-", "-", "-", "-"]],
         theme: "grid",
-        headStyles: { fillColor: [51, 71, 91], fontSize: 8.5 },
-        bodyStyles: { fontSize: 8.5, textColor: [31, 41, 55] },
+        headStyles: { fillColor: [51, 71, 91], fontSize: 8 },
+        bodyStyles: { fontSize: 8, textColor: [31, 41, 55] },
         margin: { left: 14, right: 14 }
       });
       y = doc.lastAutoTable.finalY + 8;
