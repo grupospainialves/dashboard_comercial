@@ -43,7 +43,7 @@
           <span class="badge-alerta">Crítico</span>
         </div>
         <div class="storytelling">
-          <strong>Análise e Plano de Ação:</strong> Mostra as peças com embarque anterior à data atual e status Pendente ou Suspensa, ordenadas por Artigo de A a Z. Verifique se a loja precisa urgente desses produtos; se sim, abra chamado via <strong>SAF</strong> solicitando agilidade no faturamento e encaminhe o número do chamado para a <strong>Clarissa</strong>.
+          <strong>Análise e Plano de Ação:</strong> Mostra as peças com embarque anterior à data atual e status Pendente ou Suspensa. Verifique se a loja precisa urgente desses produtos; se sim, abra chamado via <strong>SAF</strong> solicitando agilidade no faturamento e encaminhe o número do chamado para a <strong>Clarissa</strong>.
         </div>
         <div class="table-wrap">
           <table id="tbl-ind1">
@@ -64,7 +64,7 @@
           <span class="badge-alerta">Crítico</span>
         </div>
         <div class="storytelling">
-          <strong>Análise e Plano de Ação:</strong> Agrupa as peças atrasadas por mês e ano de embarque (ex.: 1026, 1126, sem quinzena) para status Pendente ou Suspensa. Verifique se a loja precisa urgente desses produtos; caso precise, abra chamado via <strong>SAF</strong> pedindo agilidade no faturamento e encaminhe o número do chamado para a <strong>Clarissa</strong>.
+          <strong>Análise e Plano de Ação:</strong> Agrupa as peças atrasadas por embarque. Verifique se a loja precisa urgente desses produtos; caso precise, abra chamado via <strong>SAF</strong> pedindo agilidade no faturamento e encaminhe o número do chamado para a <strong>Clarissa</strong>.
         </div>
         <div class="chart-box">
           <canvas id="chart-ind2"></canvas>
@@ -96,7 +96,7 @@
           </label>
         </div>
         <div class="storytelling">
-          <strong>Análise e Plano de Ação:</strong> Exibe o estoque físico com mais de 45 dias sem venda (desconsiderando o código 999) por Grupo. Investigue por que esses produtos estão encalhados — defeito na peça, preço acima do mercado, peça não exposta, mal posicionada (escondida) na loja ou falta de oferta ativa — e crie um plano de ação. Todos os produtos devem ser vendidos!
+          <strong>Análise e Plano de Ação:</strong> Exibe o estoque físico com mais de 45 dias sem venda (desconsiderando o código 999) por Grupo. Investigue por que esses produtos estão encalhados — defeito na peça, preço acima do mercado, peça não exposta, mal posicionada na loja ou falta de oferta ativa — e crie um plano de ação. Todos os produtos devem ser vendidos!
         </div>
         <div class="chart-box">
           <canvas id="chart-ind3"></canvas>
@@ -125,7 +125,7 @@
           </label>
         </div>
         <div class="storytelling">
-          <strong>Análise e Plano de Ação:</strong> Reúne os itens em estoque físico com “Sem venda” na última venda por Pirâmide. Verifique por que ainda não tiveram nenhuma venda e monte um plano de ação para vendê-los rápido, evitando que virem não-comerciais e gerem perda de margem.
+          <strong>Análise e Plano de Ação:</strong> Reúne os itens em estoque físico “Sem venda” por Pirâmide. Verifique por que ainda não tiveram nenhuma venda e monte um plano de ação para vendê-los rápido, evitando que virem não-comerciais e gerem perda de margem.
         </div>
         <div class="chart-box">
           <canvas id="chart-ind4"></canvas>
@@ -180,7 +180,7 @@
         </label>
       </div>
       <div class="storytelling">
-        <strong>Análise e Plano de Ação:</strong> Top 15 produtos consolidados pelos 4 primeiros caracteres de <em>Produto/Cor</em>, com filtros de período (<em>Ano</em> e <em>Mês</em>), <em>Grupo</em>, <em>Gênero</em> e <em>Negócio</em>, e alternância entre quantidade vendida (<em>Peças – Líquido</em>) e faturamento (<em>Venda - Valor Líquido</em>). Monitore o estoque desses itens com atenção: como são os mais vendidos, a falta em estoque gera perda de venda. Avise a <strong>Glaucia</strong> sempre que identificar necessidade de reposição.
+        <strong>Análise e Plano de Ação:</strong> Top 15 produtos mais vendidos com filtros de período (<em>Ano</em> e <em>Mês</em>), <em>Grupo</em>, <em>Gênero</em> e <em>Negócio</em>, e alternância entre quantidade vendida (<em>Peças – Líquido</em>) e faturamento (<em>Venda - Valor Líquido</em>). Monitore o estoque desses itens com atenção: como são os mais vendidos, a falta em estoque gera perda de venda. Avise a <strong>Glaucia</strong> sempre que identificar necessidade de reposição. Atenção: Mantenha o estoque fisico x estoque sistema conciliado! Isso ajuda no processo de análise de dados para identificar a necessidade de reposição de mercadorias.
       </div>
       <div class="table-wrap">
         <table id="tbl-ind5">
@@ -206,8 +206,17 @@
         <h2>6. Peças Aguardando Faturamento por Produto e Embarque</h2>
         <span class="badge-alerta">Faturamento</span>
       </div>
+      <div class="filters-inline">
+        <label>Produto:
+          <select id="i6-produto">
+            {% for p in filtros.produtos_ind6 %}
+              <option value="{{ p }}">{{ p }}</option>
+            {% endfor %}
+          </select>
+        </label>
+      </div>
       <div class="storytelling">
-        <strong>Análise e Plano de Ação:</strong> Consolida peças com status Pendente ou Suspensa (inclusive atrasadas) agrupadas pelos 4 primeiros caracteres do <em>Artigo</em> e por mês/ano de <em>Embarque</em> (ex.: 1026). Verifique se a loja está precisando urgente de algum desses produtos (“perdendo venda” por falta dele). Se a urgência for real, solicite antecipação de faturamento à diretoria — sempre avaliando antes, pois antecipar faturamento impacta o fluxo de caixa.
+        <strong>Análise e Plano de Ação:</strong> Consolida peças com status Pendente ou Suspensa (inclusive atrasadas) agrupadas por produto e por mês/ano de <em>Embarque</em> (ex.: 1026). Verifique se a loja está precisando urgente de algum desses produtos (“perdendo venda” por falta dele). Se a urgência for real, solicite antecipação de faturamento à diretoria — sempre avaliando antes, pois antecipar faturamento impacta o fluxo de caixa.
       </div>
       <div class="table-wrap">
         <table id="tbl-ind6">
@@ -281,7 +290,8 @@
         i5_grupo: document.getElementById("i5-grupo").value,
         i5_genero: document.getElementById("i5-genero").value,
         i5_negocio: document.getElementById("i5-negocio").value,
-        i5_metrica: metricaInd5
+        i5_metrica: metricaInd5,
+        i6_produto: document.getElementById("i6-produto").value
       });
 
       const resp = await fetch(`/api/dados?${params.toString()}`);
@@ -407,6 +417,7 @@
       const i5Grupo = document.getElementById("i5-grupo").value;
       const i5Genero = document.getElementById("i5-genero").value;
       const i5Negocio = document.getElementById("i5-negocio").value;
+      const i6Produto = document.getElementById("i6-produto").value;
       const isValor = metricaInd5 === "valor";
       const metricaTexto = isValor ? "Venda - Valor Líquido" : "Peças – Líquido";
 
@@ -437,7 +448,8 @@
         `Loja: ${loja}`,
         `Indicador 3 (>45 dias): Col com = ${i3Col} | Coleção = ${i3Colecao}`,
         `Indicador 4 (Sem venda): Col com = ${i4Col} | Coleção = ${i4Colecao}`,
-        `Indicador 5 (Ranking): Ano = ${i5Ano} | Mês = ${i5Mes} | Grupo = ${i5Grupo} | Gênero = ${i5Genero} | Negócio = ${i5Negocio} | Métrica = ${metricaTexto}`
+        `Indicador 5 (Ranking): Ano = ${i5Ano} | Mês = ${i5Mes} | Grupo = ${i5Grupo} | Gênero = ${i5Genero} | Negócio = ${i5Negocio} | Métrica = ${metricaTexto}`,
+        `Indicador 6 (Faturamento): Produto = ${i6Produto}`
       ];
       linhasFiltro.forEach(txt => {
         doc.text(txt, 14, y);
@@ -504,7 +516,7 @@
       y = doc.lastAutoTable.finalY + 8;
 
       // 6. Peças Aguardando Faturamento por Produto e Embarque
-      y = addSectionTitle(doc, "6. Peças Aguardando Faturamento por Produto e Embarque", y);
+      y = addSectionTitle(doc, `6. Peças Aguardando Faturamento por Produto e Embarque (Produto: ${i6Produto})`, y);
       doc.autoTable({
         startY: y,
         head: [["Produto", "Embarque", "Peças Aguardando"]],
