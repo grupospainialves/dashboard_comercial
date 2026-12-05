@@ -124,7 +124,10 @@ def find_col(df: pd.DataFrame, candidates: list[str]) -> str | None:
 def norm_digits(val) -> str:
     if pd.isna(val):
         return ""
-    return re.sub(r"\D+", "", str(val).strip())
+    s = str(val).strip()
+    if re.match(r"^\d+\.0$", s):
+        s = s[:-2]
+    return re.sub(r"\D+", "", s)
 
 
 def map_loja_from_cnpj_or_pv(cnpj_val=None, pv_val=None) -> str | None:
@@ -143,6 +146,44 @@ def map_loja_from_cnpj_or_pv(cnpj_val=None, pv_val=None) -> str | None:
             return PV_TEXT_TO_LOJA[low]
         if low in COMPANHIA_TO_LOJA:
             return COMPANHIA_TO_LOJA[low]
+    return None
+
+
+def resolver_loja_usuario(username: str | None) -> str | None:
+    """
+    Retorna:
+    - None se o usuário tiver acesso irrestrito ('SpainiAlves')
+    - O nome oficial da loja em LOJAS_ORDEM se for um usuário de loja
+    """
+    if not username:
+        return None
+
+    u_norm = _norm_str(username)
+    if u_norm == _norm_str("SpainiAlves"):
+        return None
+
+    for loja in LOJAS_ORDEM:
+        if _norm_str(loja) == u_norm:
+            return loja
+
+    for item in DE_PARA_LOJAS:
+        if u_norm in {
+            _norm_str(item["loja"]),
+            _norm_str(item["id_pv"]),
+            _norm_str(item["ponto_venda"]),
+            _norm_str(item["companhia"]),
+            norm_digits(username),
+        } and (norm_digits(username) == item["cnpj"] or _norm_str(username) != ""):
+            if norm_digits(username) and norm_digits(username) == item["cnpj"]:
+                return item["loja"]
+            if _norm_str(username) in {
+                _norm_str(item["loja"]),
+                _norm_str(item["id_pv"]),
+                _norm_str(item["ponto_venda"]),
+                _norm_str(item["companhia"]),
+            }:
+                return item["loja"]
+
     return None
 
 
@@ -252,8 +293,9 @@ def build_datasets():
     path_consolidado = os.path.join(base_dir, "Relatorio_Consolidado_Geral.xlsx")
     path_sem_vendas = os.path.join(base_dir, "Relatorio_Final_Sem_Vendas.xlsx")
     path_vendas = os.path.join(base_dir, "Tab_vendas.xlsx")
+    path_estoque = os.path.join(base_dir, "Estoque.xlsx")
 
-    # --- 1. Relatorio_Consolidado_Geral.xlsx (Indicadores 1, 2 e 6) ---
+    # --- 1. Relatorio_Consolidado_Geral.xlsx (Indicadores 1, 2, 6 e Pendente do Indicador 5) ---
     df_c = load_excel_safe(path_consolidado)
 
     if not df_c.empty:
@@ -329,15 +371,78 @@ def build_datasets():
             .rename(columns={"Produto_cod": "Produto", "Pecas_num": "Pecas_Aguardando"})
             .sort_values(["Loja", "Embarque_MMYY", "Pecas_Aguardando"], ascending=[True, True, False])
         )
+
+        # Pendente para Indicador 5: Status "Pendente" ou "Suspensa" por Loja e Produto (4 primeiros chars de Artigo)
+        if cnpj_col:
+            df_c_pend = df_c[mask_pend_susp].copy()
+            df_c_pend["Loja_Cnpj"] = df_c_pend[cnpj_col].apply(
+                lambda v: map_loja_from_cnpj_or_pv(cnpj_val=v, pv_val=None)
+            )
+            df_c_pend = df_c_pend[df_c_pend["Loja_Cnpj"].notna()]
+            ind5_pendente = (
+                df_c_pend.groupby(["Loja_Cnpj", "Produto_cod"], as_index=False)["Pecas_num"]
+                .sum()
+                .rename(columns={"Loja_Cnpj": "Loja", "Produto_cod": "Produto", "Pecas_num": "Pendente"})
+            )
+        else:
+            ind5_pendente = (
+                df_c[mask_pend_susp]
+                .groupby(["Loja", "Produto_cod"], as_index=False)["Pecas_num"]
+                .sum()
+                .rename(columns={"Produto_cod": "Produto", "Pecas_num": "Pendente"})
+            )
     else:
         ind1 = pd.DataFrame(columns=["Loja", "Artigo", "Pecas_Atrasadas"])
         ind2 = pd.DataFrame(columns=["Loja", "Chave_Crono", "Embarque_MMYYQ", "Pecas_Atrasadas"])
         ind6 = pd.DataFrame(columns=["Loja", "Produto", "Chave_Mes", "Embarque_MMYY", "Pecas_Aguardando"])
+        ind5_pendente = pd.DataFrame(columns=["Loja", "Produto", "Pendente"])
 
     del df_c
     gc.collect()
 
-    # --- 2. Relatorio_Final_Sem_Vendas.xlsx (Indicadores 3 e 4) ---
+    # --- 2. Estoque.xlsx (Estoque Físico e Estoque em Trânsito para Indicador 5) ---
+    df_est = load_excel_safe(path_estoque)
+
+    if not df_est.empty:
+        pv_col_e = find_col(df_est, ["Ponto Venda Cód", "Ponto Venda Cod"])
+        cnpj_col_e = find_col(df_est, ["Cnpj", "CNPJ"])
+        artigo_col_e = find_col(df_est, ["Artigo"])
+        est_fis_col = find_col(df_est, ["Estoque Físico", "Estoque Fisico"])
+        est_tra_col = find_col(df_est, ["Estoque em Trânsito", "Estoque em Transito"])
+
+        df_est["Loja"] = [
+            map_loja_from_cnpj_or_pv(
+                cnpj_val=df_est[cnpj_col_e].iloc[i] if cnpj_col_e else None,
+                pv_val=df_est[pv_col_e].iloc[i] if pv_col_e else None,
+            )
+            for i in range(len(df_est))
+        ]
+        df_est = df_est[df_est["Loja"].notna()].copy()
+
+        df_est["Produto"] = (
+            df_est[artigo_col_e].astype(str).str.strip().str.slice(0, 4)
+            if artigo_col_e else ""
+        )
+        df_est["Estoque_Fisico"] = (
+            pd.to_numeric(df_est[est_fis_col], errors="coerce").fillna(0.0)
+            if est_fis_col else 0.0
+        )
+        df_est["Estoque_Transito"] = (
+            pd.to_numeric(df_est[est_tra_col], errors="coerce").fillna(0.0)
+            if est_tra_col else 0.0
+        )
+
+        ind5_estoque = (
+            df_est.groupby(["Loja", "Produto"], as_index=False)[["Estoque_Fisico", "Estoque_Transito"]]
+            .sum()
+        )
+    else:
+        ind5_estoque = pd.DataFrame(columns=["Loja", "Produto", "Estoque_Fisico", "Estoque_Transito"])
+
+    del df_est
+    gc.collect()
+
+    # --- 3. Relatorio_Final_Sem_Vendas.xlsx (Indicadores 3 e 4) ---
     df_sv = load_excel_safe(path_sem_vendas)
 
     if not df_sv.empty:
@@ -415,7 +520,7 @@ def build_datasets():
     del df_sv
     gc.collect()
 
-    # --- 3. Tab_vendas.xlsx (Indicador 5) ---
+    # --- 4. Tab_vendas.xlsx (Indicador 5) ---
     df_v = load_excel_safe(path_vendas)
 
     if not df_v.empty:
@@ -507,6 +612,8 @@ def build_datasets():
         "ind3": ind3.to_dict(orient="records"),
         "ind4": ind4.to_dict(orient="records"),
         "ind5": ind5.to_dict(orient="records"),
+        "ind5_estoque": ind5_estoque.to_dict(orient="records"),
+        "ind5_pendente": ind5_pendente.to_dict(orient="records"),
         "ind6": ind6.to_dict(orient="records"),
         "filtros": {
             "lojas": ["Todas"] + LOJAS_ORDEM,
@@ -525,6 +632,23 @@ def build_datasets():
 DATA_CACHE = build_datasets()
 
 
+def _get_loja_permitida_sessao() -> str | None:
+    """Retorna a loja fixa do usuário logado ou None se for SpainiAlves."""
+    loja_sess = session.get("loja_permitida")
+    if loja_sess:
+        return loja_sess
+    return resolver_loja_usuario(session.get("usuario"))
+
+
+def _get_filtros_para_usuario(loja_permitida: str | None) -> dict:
+    filtros = dict(DATA_CACHE["filtros"])
+    if loja_permitida:
+        filtros["lojas"] = [loja_permitida]
+    else:
+        filtros["lojas"] = ["Todas"] + LOJAS_ORDEM
+    return filtros
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
     erro = None
@@ -539,6 +663,7 @@ def login():
         if user in valid_users and valid_users[user] == pwd:
             session["logged_in"] = True
             session["usuario"] = user
+            session["loja_permitida"] = resolver_loja_usuario(user)
             return redirect(url_for("index"))
 
         erro = "Usuário ou senha inválidos."
@@ -555,9 +680,12 @@ def logout():
 @login_required
 def index():
     ref_date = get_ref_date()
+    loja_permitida = _get_loja_permitida_sessao()
     return render_template(
         "dashboard.html",
-        filtros=DATA_CACHE["filtros"],
+        filtros=_get_filtros_para_usuario(loja_permitida),
+        loja_permitida=loja_permitida or "",
+        usuario_logado=session.get("usuario", ""),
         ref_date=ref_date.strftime("%d/%m/%Y"),
     )
 
@@ -568,7 +696,10 @@ def api_dados():
     ref_date = get_ref_date()
     ref_chave_crono = get_ref_chave_crono(ref_date)
     ref_chave_mes = get_ref_chave_mes(ref_date)
-    loja = request.args.get("loja", "Todas")
+
+    loja_permitida = _get_loja_permitida_sessao()
+    loja_solicitada = request.args.get("loja", "Todas")
+    loja = loja_permitida if loja_permitida else loja_solicitada
 
     i3_col_com = request.args.get("i3_col_com", "Todas")
     i3_colecao = request.args.get("i3_colecao", "Todas")
@@ -658,6 +789,23 @@ def api_dados():
         chave = (x["Produto_cod"], x["Descricao_produto"])
         agg5[chave] = agg5.get(chave, 0.0) + x[campo_v]
 
+    # Estoque Físico e Estoque em Trânsito por Produto (respeitando a loja selecionada)
+    est_por_prod = {}
+    for x in DATA_CACHE["ind5_estoque"]:
+        if loja == "Todas" or x["Loja"] == loja:
+            prod = x["Produto"]
+            if prod not in est_por_prod:
+                est_por_prod[prod] = {"fisico": 0.0, "transito": 0.0}
+            est_por_prod[prod]["fisico"] += x["Estoque_Fisico"]
+            est_por_prod[prod]["transito"] += x["Estoque_Transito"]
+
+    # Pendente por Produto (respeitando a loja selecionada)
+    pend_por_prod = {}
+    for x in DATA_CACHE["ind5_pendente"]:
+        if loja == "Todas" or x["Loja"] == loja:
+            prod = x["Produto"]
+            pend_por_prod[prod] = pend_por_prod.get(prod, 0.0) + x["Pendente"]
+
     top15_sorted = sorted(agg5.items(), key=lambda item: item[1], reverse=True)[:15]
     res5 = [
         {
@@ -665,6 +813,9 @@ def api_dados():
             "Produto": cod,
             "Descricao": desc,
             "Valor": round(val, 2),
+            "Estoque_Fisico": round(est_por_prod.get(cod, {}).get("fisico", 0.0), 2),
+            "Estoque_Transito": round(est_por_prod.get(cod, {}).get("transito", 0.0), 2),
+            "Pendente": round(pend_por_prod.get(cod, 0.0), 2),
         }
         for idx, ((cod, desc), val) in enumerate(top15_sorted, start=1)
         if val > 0
