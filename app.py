@@ -167,22 +167,15 @@ def resolver_loja_usuario(username: str | None) -> str | None:
             return loja
 
     for item in DE_PARA_LOJAS:
-        if u_norm in {
+        if norm_digits(username) and norm_digits(username) == item["cnpj"]:
+            return item["loja"]
+        if _norm_str(username) in {
             _norm_str(item["loja"]),
             _norm_str(item["id_pv"]),
             _norm_str(item["ponto_venda"]),
             _norm_str(item["companhia"]),
-            norm_digits(username),
-        } and (norm_digits(username) == item["cnpj"] or _norm_str(username) != ""):
-            if norm_digits(username) and norm_digits(username) == item["cnpj"]:
-                return item["loja"]
-            if _norm_str(username) in {
-                _norm_str(item["loja"]),
-                _norm_str(item["id_pv"]),
-                _norm_str(item["ponto_venda"]),
-                _norm_str(item["companhia"]),
-            }:
-                return item["loja"]
+        }:
+            return item["loja"]
 
     return None
 
@@ -371,6 +364,7 @@ def build_datasets():
             .rename(columns={"Produto_cod": "Produto", "Pecas_num": "Pecas_Aguardando"})
             .sort_values(["Loja", "Embarque_MMYY", "Pecas_Aguardando"], ascending=[True, True, False])
         )
+        produtos_ind6 = sorted([p for p in ind6["Produto"].unique().tolist() if p])
 
         # Pendente para Indicador 5: Status "Pendente" ou "Suspensa" por Loja e Produto (4 primeiros chars de Artigo)
         if cnpj_col:
@@ -396,6 +390,7 @@ def build_datasets():
         ind2 = pd.DataFrame(columns=["Loja", "Chave_Crono", "Embarque_MMYYQ", "Pecas_Atrasadas"])
         ind6 = pd.DataFrame(columns=["Loja", "Produto", "Chave_Mes", "Embarque_MMYY", "Pecas_Aguardando"])
         ind5_pendente = pd.DataFrame(columns=["Loja", "Produto", "Pendente"])
+        produtos_ind6 = []
 
     del df_c
     gc.collect()
@@ -624,6 +619,7 @@ def build_datasets():
             "grupos": ["Todos"] + grupos_v,
             "generos": ["Todos"] + generos_v,
             "negocios": ["Todos"] + negocios_v,
+            "produtos_ind6": ["Todos"] + produtos_ind6,
         },
         "ref_date": ref_date.strftime("%d/%m/%Y"),
     }
@@ -713,6 +709,8 @@ def api_dados():
     i5_genero = request.args.get("i5_genero", "Todos")
     i5_negocio = request.args.get("i5_negocio", "Todos")
     i5_metrica = request.args.get("i5_metrica", "pecas")
+
+    i6_produto = request.args.get("i6_produto", "Todos")
 
     # Indicador 1
     r1 = [x for x in DATA_CACHE["ind1"] if loja == "Todas" or x["Loja"] == loja]
@@ -822,7 +820,11 @@ def api_dados():
     ]
 
     # Indicador 6: atrasado somente quando Chave_Mes < ref_chave_mes (mês passado para trás)
-    r6 = [x for x in DATA_CACHE["ind6"] if loja == "Todas" or x["Loja"] == loja]
+    r6 = [
+        x for x in DATA_CACHE["ind6"]
+        if (loja == "Todas" or x["Loja"] == loja)
+        and (i6_produto == "Todos" or x["Produto"] == i6_produto)
+    ]
     agg6 = {}
     for x in r6:
         chave = (x["Produto"], x["Embarque_MMYY"], int(x["Chave_Mes"]))
