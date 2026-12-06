@@ -39,7 +39,7 @@
     <section class="grid-2">
       <article class="card">
         <div class="card-header">
-          <h2>1. Peças Atrasadas por Artigo</h2>
+          <h2 id="titulo-ind1">1. Peças Atrasadas por Artigo: 0</h2>
           <span class="badge-alerta">Crítico</span>
         </div>
         <div class="storytelling">
@@ -60,7 +60,7 @@
 
       <article class="card">
         <div class="card-header">
-          <h2>2. Peças Atrasadas por Embarque</h2>
+          <h2 id="titulo-ind2">2. Peças Atrasadas por Embarque: 0</h2>
           <span class="badge-alerta">Crítico</span>
         </div>
         <div class="storytelling">
@@ -76,7 +76,7 @@
     <section class="grid-2">
       <article class="card">
         <div class="card-header">
-          <h2>3. Estoque Físico &gt; 45 Dias Sem Venda por Grupo</h2>
+          <h2 id="titulo-ind3">3. Estoque Físico &gt; 45 Dias Sem Venda por Grupo: 0</h2>
           <span class="badge-alerta">Encalhe</span>
         </div>
         <div class="filters-inline">
@@ -105,7 +105,7 @@
 
       <article class="card">
         <div class="card-header">
-          <h2>4. Estoque Físico Sem Nenhuma Venda por Pirâmide</h2>
+          <h2 id="titulo-ind4">4. Estoque Físico Sem Nenhuma Venda por Pirâmide: 0</h2>
           <span class="badge-alerta">Sem Giro</span>
         </div>
         <div class="filters-inline">
@@ -136,7 +136,7 @@
     <!-- INDICADOR 5 -->
     <section class="card">
       <div class="card-header">
-        <h2>5. Ranking dos 15 Produtos Mais Vendidos</h2>
+        <h2 id="titulo-ind5">5. Ranking dos 15 Produtos Mais Vendidos: 0</h2>
         <div class="metric-toggle">
           <button type="button" id="btn-metric-pecas" class="btn-toggle active">Peças – Líquido</button>
           <button type="button" id="btn-metric-valor" class="btn-toggle">Venda - Valor Líquido</button>
@@ -203,7 +203,7 @@
     <!-- INDICADOR 6 -->
     <section class="card">
       <div class="card-header">
-        <h2>6. Peças Aguardando Faturamento por Produto e Embarque</h2>
+        <h2 id="titulo-ind6">6. Peças Aguardando Faturamento por Produto e Embarque: 0</h2>
         <span class="badge-alerta">Faturamento</span>
       </div>
       <div class="filters-inline">
@@ -224,7 +224,7 @@
             <tr>
               <th>Produto</th>
               <th>Embarque</th>
-              <th>Peças Aguardando</th>
+              <th>Peças Aguardando Faturamento</th>
             </tr>
           </thead>
           <tbody></tbody>
@@ -237,7 +237,10 @@
     const LOJA_PERMITIDA = "{{ loja_permitida or '' }}";
     let metricaInd5 = "pecas";
     let chart2 = null, chart3 = null, chart4 = null;
-    let ultimoDados = { ind1: [], ind2: [], ind3: [], ind4: [], ind5: [], ind6: [] };
+    let ultimoDados = {
+      ind1: [], ind2: [], ind3: [], ind4: [], ind5: [], ind6: [],
+      totais: { ind1: 0, ind2: 0, ind3: 0, ind4: 0, ind5: 0, ind6: 0 }
+    };
 
     function getLojaSelecionada() {
       if (LOJA_PERMITIDA) return LOJA_PERMITIDA;
@@ -298,6 +301,22 @@
       const dados = await resp.json();
       ultimoDados = dados;
 
+      const isValor = metricaInd5 === "valor";
+      const totais = dados.totais || {};
+
+      document.getElementById("titulo-ind1").textContent =
+        `1. Peças Atrasadas por Artigo: ${fmtNum(totais.ind1)}`;
+      document.getElementById("titulo-ind2").textContent =
+        `2. Peças Atrasadas por Embarque: ${fmtNum(totais.ind2)}`;
+      document.getElementById("titulo-ind3").textContent =
+        `3. Estoque Físico > 45 Dias Sem Venda por Grupo: ${fmtNum(totais.ind3)}`;
+      document.getElementById("titulo-ind4").textContent =
+        `4. Estoque Físico Sem Nenhuma Venda por Pirâmide: ${fmtNum(totais.ind4)}`;
+      document.getElementById("titulo-ind5").textContent =
+        `5. Ranking dos 15 Produtos Mais Vendidos: ${fmtNum(totais.ind5, isValor)}`;
+      document.getElementById("titulo-ind6").textContent =
+        `6. Peças Aguardando Faturamento por Produto e Embarque: ${fmtNum(totais.ind6)}`;
+
       // Indicador 1
       const tb1 = document.querySelector("#tbl-ind1 tbody");
       tb1.innerHTML = dados.ind1.length
@@ -338,7 +357,6 @@
       );
 
       // Indicador 5
-      const isValor = metricaInd5 === "valor";
       document.getElementById("th-ind5-metrica").textContent = isValor ? "Venda - Valor Líquido" : "Peças – Líquido";
       const tb5 = document.querySelector("#tbl-ind5 tbody");
       tb5.innerHTML = dados.ind5.length
@@ -420,6 +438,7 @@
       const i6Produto = document.getElementById("i6-produto").value;
       const isValor = metricaInd5 === "valor";
       const metricaTexto = isValor ? "Venda - Valor Líquido" : "Peças – Líquido";
+      const totaisPdf = ultimoDados.totais || {};
 
       // Cabeçalho do PDF
       doc.setFillColor(51, 71, 91);
@@ -458,7 +477,7 @@
       y += 3;
 
       // 1. Peças Atrasadas por Artigo
-      y = addSectionTitle(doc, "1. Peças Atrasadas por Artigo (A–Z)", y);
+      y = addSectionTitle(doc, `1. Peças Atrasadas por Artigo (A–Z): ${fmtNum(totaisPdf.ind1)}`, y);
       doc.autoTable({
         startY: y,
         head: [["Artigo", "Peças Atrasadas"]],
@@ -473,19 +492,19 @@
       y = doc.lastAutoTable.finalY + 8;
 
       // 2. Peças Atrasadas por Embarque
-      y = addSectionTitle(doc, "2. Peças Atrasadas por Embarque", y);
+      y = addSectionTitle(doc, `2. Peças Atrasadas por Embarque: ${fmtNum(totaisPdf.ind2)}`, y);
       y = addChartImage(doc, "chart-ind2", y, 56);
 
       // 3. Estoque Físico > 45 Dias Sem Venda por Grupo
-      y = addSectionTitle(doc, `3. Estoque Físico > 45 Dias Sem Venda por Grupo (${i3Col} / ${i3Colecao})`, y);
+      y = addSectionTitle(doc, `3. Estoque Físico > 45 Dias Sem Venda por Grupo (${i3Col} / ${i3Colecao}): ${fmtNum(totaisPdf.ind3)}`, y);
       y = addChartImage(doc, "chart-ind3", y, 56);
 
       // 4. Estoque Físico Sem Nenhuma Venda por Pirâmide
-      y = addSectionTitle(doc, `4. Estoque Físico Sem Nenhuma Venda por Pirâmide (${i4Col} / ${i4Colecao})`, y);
+      y = addSectionTitle(doc, `4. Estoque Físico Sem Nenhuma Venda por Pirâmide (${i4Col} / ${i4Colecao}): ${fmtNum(totaisPdf.ind4)}`, y);
       y = addChartImage(doc, "chart-ind4", y, 56);
 
       // 5. Ranking dos 15 Produtos Mais Vendidos
-      y = addSectionTitle(doc, `5. Ranking dos 15 Produtos Mais Vendidos (${metricaTexto})`, y);
+      y = addSectionTitle(doc, `5. Ranking dos 15 Produtos Mais Vendidos (${metricaTexto}): ${fmtNum(totaisPdf.ind5, isValor)}`, y);
       doc.autoTable({
         startY: y,
         head: [[
@@ -516,7 +535,7 @@
       y = doc.lastAutoTable.finalY + 8;
 
       // 6. Peças Aguardando Faturamento por Produto e Embarque
-      y = addSectionTitle(doc, `6. Peças Aguardando Faturamento por Produto e Embarque (Produto: ${i6Produto})`, y);
+      y = addSectionTitle(doc, `6. Peças Aguardando Faturamento por Produto e Embarque (Produto: ${i6Produto}): ${fmtNum(totaisPdf.ind6)}`, y);
       doc.autoTable({
         startY: y,
         head: [["Produto", "Embarque", "Peças Aguardando"]],
