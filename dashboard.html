@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Comercial- Grupo Spaini Alves</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='icone.png') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-row">
+      <img src="{{ url_for('static', filename='icone.png') }}" alt="Ícone" class="brand-icon" />
+      <div>
+        <h1>Dashboard Comercial- Grupo Spaini Alves</h1>
+        <span class="ref-badge">Referência de atraso: {{ ref_date }}</span>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <div class="loja-filter-box">
+        <label for="filtro-loja">Loja:</label>
+        <select id="filtro-loja" {% if loja_permitida %}disabled{% endif %}>
+          {% for l in filtros.lojas %}
+            <option value="{{ l }}">{{ l }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button id="btn-export-pdf" class="btn-export" type="button">Exportar PDF</button>
+      <a href="{{ url_for('logout') }}" class="btn-outline">Sair</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- INDICADORES 1 E 2 -->
+    <section class="grid-2">
+      <article class="card">
+        <div class="card-header">
+          <h2 id="titulo-ind1">1. Peças Atrasadas por Artigo: 0</h2>
+          <span class="badge-alerta">Crítico</span>
+        </div>
+        <div class="storytelling">
+          <strong>Análise e Plano de Ação:</strong> Mostra as peças com embarque anterior à data atual e status Pendente ou Suspensa. Verifique se a loja precisa urgente desses produtos; se sim, abra chamado via <strong>SAF</strong> solicitando agilidade no faturamento e encaminhe o número do chamado para a <strong>Clarissa</strong>.
+        </div>
+        <div class="table-wrap">
+          <table id="tbl-ind1">
+            <thead>
+              <tr>
+                <th>Artigo</th>
+                <th>Peças Atrasadas</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-header">
+          <h2 id="titulo-ind2">2. Peças Atrasadas por Embarque: 0</h2>
+          <span class="badge-alerta">Crítico</span>
+        </div>
+        <div class="storytelling">
+          <strong>Análise e Plano de Ação:</strong> Agrupa as peças atrasadas por embarque. Verifique se a loja precisa urgente desses produtos; caso precise, abra chamado via <strong>SAF</strong> pedindo agilidade no faturamento e encaminhe o número do chamado para a <strong>Clarissa</strong>.
+        </div>
+        <div class="chart-box">
+          <canvas id="chart-ind2"></canvas>
+        </div>
+      </article>
+    </section>
+
+    <!-- INDICADORES 3 E 4 -->
+    <section class="grid-2">
+      <article class="card">
+        <div class="card-header">
+          <h2 id="titulo-ind3">3. Estoque Físico &gt; 45 Dias Sem Venda por Grupo: 0</h2>
+          <span class="badge-alerta">Encalhe</span>
+        </div>
+        <div class="filters-inline">
+          <label>Col com:
+            <select id="i3-col-com">
+              {% for c in filtros.col_com %}
+                <option value="{{ c }}">{{ c }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>Coleção:
+            <select id="i3-colecao">
+              {% for col in filtros.colecoes %}
+                <option value="{{ col }}">{{ col }}</option>
+              {% endfor %}
+            </select>
+          </label>
+        </div>
+        <div class="storytelling">
+          <strong>Análise e Plano de Ação:</strong> Exibe o estoque físico com mais de 45 dias sem venda (desconsiderando o código 999) por Grupo. Investigue por que esses produtos estão encalhados — defeito na peça, preço acima do mercado, peça não exposta, mal posicionada na loja ou falta de oferta ativa — e crie um plano de ação. Todos os produtos devem ser vendidos!
+        </div>
+        <div class="chart-box">
+          <canvas id="chart-ind3"></canvas>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-header">
+          <h2 id="titulo-ind4">4. Estoque Físico Sem Nenhuma Venda por Pirâmide: 0</h2>
+          <span class="badge-alerta">Sem Giro</span>
+        </div>
+        <div class="filters-inline">
+          <label>Col com:
+            <select id="i4-col-com">
+              {% for c in filtros.col_com %}
+                <option value="{{ c }}">{{ c }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>Coleção:
+            <select id="i4-colecao">
+              {% for col in filtros.colecoes %}
+                <option value="{{ col }}">{{ col }}</option>
+              {% endfor %}
+            </select>
+          </label>
+        </div>
+        <div class="storytelling">
+          <strong>Análise e Plano de Ação:</strong> Reúne os itens em estoque físico “Sem venda” por Pirâmide. Verifique por que ainda não tiveram nenhuma venda e monte um plano de ação para vendê-los rápido, evitando que virem não-comerciais e gerem perda de margem.
+        </div>
+        <div class="chart-box">
+          <canvas id="chart-ind4"></canvas>
+        </div>
+      </article>
+    </section>
+
+    <!-- INDICADOR 5 -->
+    <section class="card">
+      <div class="card-header">
+        <h2 id="titulo-ind5">5. Ranking dos 15 Produtos Mais Vendidos: 0</h2>
+        <div class="metric-toggle">
+          <button type="button" id="btn-metric-pecas" class="btn-toggle active">Peças – Líquido</button>
+          <button type="button" id="btn-metric-valor" class="btn-toggle">Venda - Valor Líquido</button>
+        </div>
+      </div>
+      <div class="filters-inline">
+        <label>Ano:
+          <select id="i5-ano">
+            {% for a in filtros.anos %}
+              <option value="{{ a }}">{{ a }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Mês:
+          <select id="i5-mes">
+            {% for m in filtros.meses %}
+              <option value="{{ m }}">{{ m }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Grupo:
+          <select id="i5-grupo">
+            {% for g in filtros.grupos %}
+              <option value="{{ g }}">{{ g }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Gênero:
+          <select id="i5-genero">
+            {% for gen in filtros.generos %}
+              <option value="{{ gen }}">{{ gen }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Negócio:
+          <select id="i5-negocio">
+            {% for n in filtros.negocios %}
+              <option value="{{ n }}">{{ n }}</option>
+            {% endfor %}
+          </select>
+        </label>
+      </div>
+      <div class="storytelling">
+        <strong>Análise e Plano de Ação:</strong> Top 15 produtos mais vendidos com filtros de período (<em>Ano</em> e <em>Mês</em>), <em>Grupo</em>, <em>Gênero</em> e <em>Negócio</em>, e alternância entre quantidade vendida (<em>Peças – Líquido</em>) e faturamento (<em>Venda - Valor Líquido</em>). Monitore o estoque desses itens com atenção: como são os mais vendidos, a falta em estoque gera perda de venda. Avise a <strong>Glaucia</strong> sempre que identificar necessidade de reposição. Atenção: Mantenha o estoque fisico x estoque sistema conciliado! Isso ajuda no processo de análise de dados para identificar a necessidade de reposição de mercadorias.
+      </div>
+      <div class="table-wrap">
+        <table id="tbl-ind5">
+          <thead>
+            <tr>
+              <th>Classificação</th>
+              <th>Produto</th>
+              <th>Descrição do produto</th>
+              <th id="th-ind5-metrica">Peças – Líquido</th>
+              <th>Estoque Físico</th>
+              <th>Estoque em Trânsito</th>
+              <th>Pendente</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- INDICADOR 6 -->
+    <section class="card">
+      <div class="card-header">
+        <h2 id="titulo-ind6">6. Peças Aguardando Faturamento por Produto e Embarque: 0</h2>
+        <span class="badge-alerta">Faturamento</span>
+      </div>
+      <div class="filters-inline">
+        <label>Produto:
+          <select id="i6-produto">
+            {% for p in filtros.produtos_ind6 %}
+              <option value="{{ p }}">{{ p }}</option>
+            {% endfor %}
+          </select>
+        </label>
+      </div>
+      <div class="storytelling">
+        <strong>Análise e Plano de Ação:</strong> Consolida peças com status Pendente ou Suspensa (inclusive atrasadas) agrupadas por produto e por mês/ano de <em>Embarque</em> (ex.: 1026). Verifique se a loja está precisando urgente de algum desses produtos (“perdendo venda” por falta dele). Se a urgência for real, solicite antecipação de faturamento à diretoria — sempre avaliando antes, pois antecipar faturamento impacta o fluxo de caixa.
+      </div>
+      <div class="table-wrap">
+        <table id="tbl-ind6">
+          <thead>
+            <tr>
+              <th>Produto</th>
+              <th>Item</th>
+              <th>Embarque</th>
+              <th>Peças Aguardando Faturamento</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- INDICADOR 7: SSS -->
+    <section class="card">
+      <div class="card-header">
+        <h2 id="titulo-ind7">7. Vendas SSS</h2>
+        <div class="metric-toggle">
+          <button type="button" id="btn-i7-metric-pecas" class="btn-toggle active">Peças – Líquido</button>
+          <button type="button" id="btn-i7-metric-valor" class="btn-toggle">Valor – Líquido</button>
+        </div>
+      </div>
+      <div class="filters-inline">
+        <label>Produto:
+          <select id="i7-produto">
+            {% for p in filtros.produtos_ind7 %}
+              <option value="{{ p }}">{{ p }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Negócio:
+          <select id="i7-negocio">
+            {% for n in filtros.negocios %}
+              <option value="{{ n }}">{{ n }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Grupo:
+          <select id="i7-grupo">
+            {% for g in filtros.grupos %}
+              <option value="{{ g }}">{{ g }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Ano:
+          <select id="i7-ano">
+            {% for a in filtros.anos %}
+              <option value="{{ a }}">{{ a }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Mês:
+          <select id="i7-mes">
+            {% for m in filtros.meses %}
+              <option value="{{ m }}">{{ m }}</option>
+            {% endfor %}
+          </select>
+        </label>
+      </div>
+      <div class="storytelling">
+        <strong>Análise e Plano de Ação:</strong> Compara a performance do período filtrado contra o mesmo período do ano anterior (SSS), agrupada por <em>Gênero</em> e considerando os 4 primeiros caracteres de <em>Produto/Cor</em> e o De-Para de lojas. Avalie quedas relevantes de variação para ajustar sortimento, exposição e ações comerciais.
+      </div>
+      <div class="table-wrap">
+        <table id="tbl-ind7">
+          <thead>
+            <tr>
+              <th>Gênero</th>
+              <th id="th-i7-sss">Período sss - Peças – Líquido</th>
+              <th id="th-i7-filtrado">Periodo filtrado - Peças – Líquido</th>
+              <th>Variação</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const LOJA_PERMITIDA = "{{ loja_permitida or '' }}";
+    let metricaInd5 = "pecas";
+    let metricaInd7 = "pecas";
+    let chart2 = null, chart3 = null, chart4 = null;
+    let ultimoDados = {
+      ind1: [], ind2: [], ind3: [], ind4: [], ind5: [], ind6: [], ind7: [],
+      totais: { ind1: 0, ind2: 0, ind3: 0, ind4: 0, ind5: 0, ind6: 0, ind7_sss: 0, ind7_filtrado: 0 }
+    };
+
+    const dataLabelsPlugin = {
+      id: "dataLabelsPlugin",
+      afterDatasetsDraw(chart) {
+        const isHorizontal = chart.config.options.indexAxis === "y";
+        const { ctx, data } = chart;
+        ctx.save();
+        ctx.font = "bold 11px 'Segoe UI', Arial, sans-serif";
+        ctx.fillStyle = "#1f2937";
+
+        data.datasets.forEach((dataset, datasetIndex) => {
+          const meta = chart.getDatasetMeta(datasetIndex);
+          meta.data.forEach((bar, index) => {
+            const rawVal = Number(dataset.data[index] || 0);
+            if (rawVal === 0) return;
+            const labelText = fmtNum(rawVal, false);
+
+            if (isHorizontal) {
+              ctx.textAlign = "left";
+              ctx.textBaseline = "middle";
+              ctx.fillText(labelText, bar.x + 6, bar.y);
+            } else {
+              ctx.textAlign = "center";
+              ctx.textBaseline = "bottom";
+              ctx.fillText(labelText, bar.x, bar.y - 4);
+            }
+          });
+        });
+
+        ctx.restore();
+      }
+    };
+
+    function getLojaSelecionada() {
+      if (LOJA_PERMITIDA) return LOJA_PERMITIDA;
+      return document.getElementById("filtro-loja").value;
+    }
+
+    function fmtNum(val, isMoeda = false) {
+      if (isMoeda) {
+        return Number(val || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+      }
+      return Number(val || 0).toLocaleString("pt-BR", { maximumFractionDigits: 0 });
+    }
+
+    function fmtPct(val) {
+      const num = Number(val || 0);
+      const sinal = num > 0 ? "+" : "";
+      return `${sinal}${num.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
+    }
+
+    function calcVariacaoPct(atual, anterior) {
+      const vAtual = Number(atual || 0);
+      const vAnt = Number(anterior || 0);
+      if (vAnt !== 0) {
+        return ((vAtual - vAnt) / Math.abs(vAnt)) * 100;
+      }
+      if (vAtual > 0) return 100;
+      if (vAtual < 0) return -100;
+      return 0;
+    }
+
+    function renderBarChart(ctx, existingChart, labels, data, labelTitle, isHorizontal = false, showLabels = true) {
+      if (existingChart) existingChart.destroy();
+      const maxVal = Math.max(0, ...data.map(v => Number(v || 0)));
+      const paddedMax = maxVal > 0 ? maxVal * 1.15 : undefined;
+
+      return new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [{
+            label: labelTitle,
+            data,
+            backgroundColor: "rgba(220, 38, 38, 0.22)",
+            borderColor: "#b91c1c",
+            borderWidth: 1.5
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          indexAxis: isHorizontal ? "y" : "x",
+          layout: {
+            padding: showLabels
+              ? (isHorizontal
+                  ? { top: 8, right: 44, bottom: 4, left: 4 }
+                  : { top: 22, right: 12, bottom: 4, left: 4 })
+              : { top: 8, right: 12, bottom: 4, left: 4 }
+          },
+          plugins: { legend: { display: false } },
+          scales: {
+            x: {
+              beginAtZero: true,
+              suggestedMax: (showLabels && isHorizontal) ? paddedMax : undefined
+            },
+            y: {
+              beginAtZero: true,
+              suggestedMax: (showLabels && !isHorizontal) ? paddedMax : undefined
+            }
+          }
+        },
+        plugins: showLabels ? [dataLabelsPlugin] : []
+      });
+    }
+
+    async function atualizarDashboard() {
+      const params = new URLSearchParams({
+        loja: getLojaSelecionada(),
+        i3_col_com: document.getElementById("i3-col-com").value,
+        i3_colecao: document.getElementById("i3-colecao").value,
+        i4_col_com: document.getElementById("i4-col-com").value,
+        i4_colecao: document.getElementById("i4-colecao").value,
+        i5_ano: document.getElementById("i5-ano").value,
+        i5_mes: document.getElementById("i5-mes").value,
+        i5_grupo: document.getElementById("i5-grupo").value,
+        i5_genero: document.getElementById("i5-genero").value,
+        i5_negocio: document.getElementById("i5-negocio").value,
+        i5_metrica: metricaInd5,
+        i6_produto: document.getElementById("i6-produto").value,
+        i7_produto: document.getElementById("i7-produto").value,
+        i7_negocio: document.getElementById("i7-negocio").value,
+        i7_grupo: document.getElementById("i7-grupo").value,
+        i7_ano: document.getElementById("i7-ano").value,
+        i7_mes: document.getElementById("i7-mes").value,
+        i7_metrica: metricaInd7
+      });
+
+      const resp = await fetch(`/api/dados?${params.toString()}`);
+      const dados = await resp.json();
+      ultimoDados = dados;
+
+      const isValor5 = metricaInd5 === "valor";
+      const isValor7 = metricaInd7 === "valor";
+      const totais = dados.totais || {};
+      const totalFil7 = Number(totais.ind7_filtrado || 0);
+      const totalSss7 = Number(totais.ind7_sss || 0);
+      const varTotal7 = calcVariacaoPct(totalFil7, totalSss7);
+
+      document.getElementById("titulo-ind1").textContent =
+        `1. Peças Atrasadas por Artigo: ${fmtNum(totais.ind1)}`;
+      document.getElementById("titulo-ind2").textContent =
+        `2. Peças Atrasadas por Embarque: ${fmtNum(totais.ind2)}`;
+      document.getElementById("titulo-ind3").textContent =
+        `3. Estoque Físico > 45 Dias Sem Venda por Grupo: ${fmtNum(totais.ind3)}`;
+      document.getElementById("titulo-ind4").textContent =
+        `4. Estoque Físico Sem Nenhuma Venda por Pirâmide: ${fmtNum(totais.ind4)}`;
+      document.getElementById("titulo-ind5").textContent =
+        `5. Ranking dos 15 Produtos Mais Vendidos: ${fmtNum(totais.ind5, isValor5)}`;
+      document.getElementById("titulo-ind6").textContent =
+        `6. Peças Aguardando Faturamento por Produto e Embarque: ${fmtNum(totais.ind6)}`;
+      document.getElementById("titulo-ind7").textContent =
+        `7. SSS — Período Filtrado: ${fmtNum(totalFil7, isValor7)} vs. SSS: ${fmtNum(totalSss7, isValor7)} (${fmtPct(varTotal7)})`;
+
+      // Indicador 1
+      const tb1 = document.querySelector("#tbl-ind1 tbody");
+      tb1.innerHTML = dados.ind1.length
+        ? dados.ind1.map(r => `
+            <tr class="row-alerta">
+              <td>${r.Artigo}</td>
+              <td class="txt-alerta">${fmtNum(r.Pecas_Atrasadas)}</td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="2">Nenhuma peça atrasada encontrada.</td></tr>`;
+
+      // Indicador 2
+      chart2 = renderBarChart(
+        document.getElementById("chart-ind2").getContext("2d"),
+        chart2,
+        dados.ind2.map(r => r.Embarque),
+        dados.ind2.map(r => r.Pecas_Atrasadas),
+        "Peças Atrasadas",
+        false,
+        true
+      );
+
+      // Indicador 3 (sem rótulos de dados)
+      chart3 = renderBarChart(
+        document.getElementById("chart-ind3").getContext("2d"),
+        chart3,
+        dados.ind3.map(r => r.Grupo),
+        dados.ind3.map(r => r.Estoque),
+        "Estoque > 45 dias",
+        true,
+        false
+      );
+
+      // Indicador 4
+      chart4 = renderBarChart(
+        document.getElementById("chart-ind4").getContext("2d"),
+        chart4,
+        dados.ind4.map(r => r.Piramide),
+        dados.ind4.map(r => r.Estoque),
+        "Estoque Sem Venda",
+        false,
+        true
+      );
+
+      // Indicador 5
+      document.getElementById("th-ind5-metrica").textContent = isValor5 ? "Venda - Valor Líquido" : "Peças – Líquido";
+      const tb5 = document.querySelector("#tbl-ind5 tbody");
+      tb5.innerHTML = dados.ind5.length
+        ? dados.ind5.map(r => `
+            <tr>
+              <td><strong>${r.Classificacao}</strong></td>
+              <td>${r.Produto}</td>
+              <td>${r.Descricao}</td>
+              <td>${fmtNum(r.Valor, isValor5)}</td>
+              <td>${fmtNum(r.Estoque_Fisico)}</td>
+              <td>${fmtNum(r.Estoque_Transito)}</td>
+              <td>${fmtNum(r.Pendente)}</td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="7">Nenhum produto encontrado para os filtros selecionados.</td></tr>`;
+
+      // Indicador 6
+      const tb6 = document.querySelector("#tbl-ind6 tbody");
+      tb6.innerHTML = dados.ind6.length
+        ? dados.ind6.map(r => `
+            <tr class="${r.Atrasado ? "row-alerta" : ""}">
+              <td>${r.Produto}</td>
+              <td>${r.Item}</td>
+              <td>${r.Embarque}</td>
+              <td class="${r.Atrasado ? "txt-alerta" : ""}">${fmtNum(r.Pecas_Aguardando)}</td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="4">Nenhuma peça aguardando faturamento encontrada.</td></tr>`;
+
+      // Indicador 7: SSS
+      const rotuloMetric7 = isValor7 ? "Valor – Líquido" : "Peças – Líquido";
+      document.getElementById("th-i7-sss").textContent = `Período sss - ${rotuloMetric7}`;
+      document.getElementById("th-i7-filtrado").textContent = `Periodo filtrado - ${rotuloMetric7}`;
+
+      const tb7 = document.querySelector("#tbl-ind7 tbody");
+      tb7.innerHTML = dados.ind7.length
+        ? dados.ind7.map(r => {
+            const pct = Number(r.Variacao_pct || 0);
+            const clsVar = pct > 0 ? "var-positiva" : (pct < 0 ? "var-negativa" : "");
+            return `
+              <tr>
+                <td><strong>${r.Genero}</strong></td>
+                <td>${fmtNum(r.Valor_sss, isValor7)}</td>
+                <td>${fmtNum(r.Valor_filtrado, isValor7)}</td>
+                <td class="${clsVar}">${fmtPct(pct)}</td>
+              </tr>
+            `;
+          }).join("")
+        : `<tr><td colspan="4">Nenhum dado de vendas encontrado para os filtros selecionados.</td></tr>`;
+    }
+
+    function ensureSpace(doc, y, neededHeight = 35) {
+      const pageHeight = doc.internal.pageSize.getHeight();
+      if (y + neededHeight > pageHeight - 14) {
+        doc.addPage();
+        return 16;
+      }
+      return y;
+    }
+
+    function addSectionTitle(doc, title, y) {
+      y = ensureSpace(doc, y, 14);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(11);
+      doc.setTextColor(51, 71, 91);
+      doc.text(title, 14, y);
+      doc.setTextColor(31, 41, 55);
+      return y + 5;
+    }
+
+    function addChartImage(doc, canvasId, y, height = 58) {
+      const canvas = document.getElementById(canvasId);
+      if (!canvas) return y;
+      y = ensureSpace(doc, y, height + 6);
+      const imgData = canvas.toDataURL("image/png", 1.0);
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const width = pageWidth - 28;
+      doc.addImage(imgData, "PNG", 14, y, width, height);
+      return y + height + 8;
+    }
+
+    function exportarPDF() {
+      if (!window.jspdf || !window.jspdf.jsPDF) {
+        alert("Biblioteca de PDF ainda não carregou. Verifique sua conexão e tente novamente.");
+        return;
+      }
+
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+
+      const loja = getLojaSelecionada();
+      const i3Col = document.getElementById("i3-col-com").value;
+      const i3Colecao = document.getElementById("i3-colecao").value;
+      const i4Col = document.getElementById("i4-col-com").value;
+      const i4Colecao = document.getElementById("i4-colecao").value;
+      const i5Ano = document.getElementById("i5-ano").value;
+      const i5Mes = document.getElementById("i5-mes").value;
+      const i5Grupo = document.getElementById("i5-grupo").value;
+      const i5Genero = document.getElementById("i5-genero").value;
+      const i5Negocio = document.getElementById("i5-negocio").value;
+      const i6Produto = document.getElementById("i6-produto").value;
+      const i7Produto = document.getElementById("i7-produto").value;
+      const i7Negocio = document.getElementById("i7-negocio").value;
+      const i7Grupo = document.getElementById("i7-grupo").value;
+      const i7Ano = document.getElementById("i7-ano").value;
+      const i7Mes = document.getElementById("i7-mes").value;
+      const isValor5 = metricaInd5 === "valor";
+      const isValor7 = metricaInd7 === "valor";
+      const metricaTexto5 = isValor5 ? "Venda - Valor Líquido" : "Peças – Líquido";
+      const metricaTexto7 = isValor7 ? "Valor – Líquido" : "Peças – Líquido";
+      const totaisPdf = ultimoDados.totais || {};
+
+      // Cabeçalho do PDF
+      doc.setFillColor(51, 71, 91);
+      doc.rect(0, 0, 210, 24, "F");
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(14);
+      doc.setTextColor(255, 255, 255);
+      doc.text("Dashboard Comercial - Grupo Spaini Alves", 14, 11);
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.text(`Referência de atraso: {{ ref_date }} | Gerado em: ${new Date().toLocaleString("pt-BR")}`, 14, 18);
+
+      // Resumo dos filtros aplicados
+      let y = 30;
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9.5);
+      doc.setTextColor(51, 71, 91);
+      doc.text("Filtros Selecionados:", 14, y);
+      y += 5;
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8.5);
+      doc.setTextColor(55, 65, 81);
+      const linhasFiltro = [
+        `Loja: ${loja}`,
+        `Indicador 3 (>45 dias): Col com = ${i3Col} | Coleção = ${i3Colecao}`,
+        `Indicador 4 (Sem venda): Col com = ${i4Col} | Coleção = ${i4Colecao}`,
+        `Indicador 5 (Ranking): Ano = ${i5Ano} | Mês = ${i5Mes} | Grupo = ${i5Grupo} | Gênero = ${i5Genero} | Negócio = ${i5Negocio} | Métrica = ${metricaTexto5}`,
+        `Indicador 6 (Faturamento): Produto = ${i6Produto}`,
+        `Indicador 7 (SSS): Produto = ${i7Produto} | Negócio = ${i7Negocio} | Grupo = ${i7Grupo} | Ano = ${i7Ano} | Mês = ${i7Mes} | Métrica = ${metricaTexto7}`
+      ];
+      linhasFiltro.forEach(txt => {
+        doc.text(txt, 14, y);
+        y += 4.5;
+      });
+      y += 3;
+
+      // 1. Peças Atrasadas por Artigo
+      y = addSectionTitle(doc, `1. Peças Atrasadas por Artigo (A–Z): ${fmtNum(totaisPdf.ind1)}`, y);
+      doc.autoTable({
+        startY: y,
+        head: [["Artigo", "Peças Atrasadas"]],
+        body: ultimoDados.ind1.length
+          ? ultimoDados.ind1.map(r => [r.Artigo, fmtNum(r.Pecas_Atrasadas)])
+          : [["Nenhuma peça atrasada encontrada.", "-"]],
+        theme: "grid",
+        headStyles: { fillColor: [51, 71, 91], fontSize: 8.5 },
+        bodyStyles: { fontSize: 8.5, fillColor: [254, 226, 226], textColor: [185, 28, 28] },
+        margin: { left: 14, right: 14 }
+      });
+      y = doc.lastAutoTable.finalY + 8;
+
+      // 2. Peças Atrasadas por Embarque
+      y = addSectionTitle(doc, `2. Peças Atrasadas por Embarque: ${fmtNum(totaisPdf.ind2)}`, y);
+      y = addChartImage(doc, "chart-ind2", y, 56);
+
+      // 3. Estoque Físico > 45 Dias Sem Venda por Grupo
+      y = addSectionTitle(doc, `3. Estoque Físico > 45 Dias Sem Venda por Grupo (${i3Col} / ${i3Colecao}): ${fmtNum(totaisPdf.ind3)}`, y);
+      y = addChartImage(doc, "chart-ind3", y, 56);
+
+      // 4. Estoque Físico Sem Nenhuma Venda por Pirâmide
+      y = addSectionTitle(doc, `4. Estoque Físico Sem Nenhuma Venda por Pirâmide (${i4Col} / ${i4Colecao}): ${fmtNum(totaisPdf.ind4)}`, y);
+      y = addChartImage(doc, "chart-ind4", y, 56);
+
+      // 5. Ranking dos 15 Produtos Mais Vendidos
+      y = addSectionTitle(doc, `5. Ranking dos 15 Produtos Mais Vendidos (${metricaTexto5}): ${fmtNum(totaisPdf.ind5, isValor5)}`, y);
+      doc.autoTable({
+        startY: y,
+        head: [[
+          "Classificação",
+          "Produto",
+          "Descrição do produto",
+          metricaTexto5,
+          "Estoque Físico",
+          "Estoque em Trânsito",
+          "Pendente"
+        ]],
+        body: ultimoDados.ind5.length
+          ? ultimoDados.ind5.map(r => [
+              r.Classificacao,
+              r.Produto,
+              r.Descricao,
+              fmtNum(r.Valor, isValor5),
+              fmtNum(r.Estoque_Fisico),
+              fmtNum(r.Estoque_Transito),
+              fmtNum(r.Pendente)
+            ])
+          : [["-", "-", "Nenhum produto encontrado para os filtros selecionados.", "-", "-", "-", "-"]],
+        theme: "grid",
+        headStyles: { fillColor: [51, 71, 91], fontSize: 8 },
+        bodyStyles: { fontSize: 8, textColor: [31, 41, 55] },
+        margin: { left: 14, right: 14 }
+      });
+      y = doc.lastAutoTable.finalY + 8;
+
+      // 6. Peças Aguardando Faturamento por Produto, Item e Embarque
+      y = addSectionTitle(doc, `6. Peças Aguardando Faturamento por Produto e Embarque (Produto: ${i6Produto}): ${fmtNum(totaisPdf.ind6)}`, y);
+      doc.autoTable({
+        startY: y,
+        head: [["Produto", "Item", "Embarque", "Peças Aguardando"]],
+        body: ultimoDados.ind6.length
+          ? ultimoDados.ind6.map(r => [r.Produto, r.Item, r.Embarque, fmtNum(r.Pecas_Aguardando)])
+          : [["Nenhuma peça aguardando faturamento encontrada.", "-", "-", "-"]],
+        theme: "grid",
+        headStyles: { fillColor: [51, 71, 91], fontSize: 8.5 },
+        bodyStyles: { fontSize: 8.5, textColor: [31, 41, 55] },
+        didParseCell: function (data) {
+          if (data.section === "body" && ultimoDados.ind6[data.row.index]?.Atrasado) {
+            data.cell.styles.fillColor = [254, 226, 226];
+            data.cell.styles.textColor = [185, 28, 28];
+            data.cell.styles.fontStyle = "bold";
+          }
+        },
+        margin: { left: 14, right: 14 }
+      });
+      y = doc.lastAutoTable.finalY + 8;
+
+      // 7. SSS por Gênero
+      const totalFilPdf = Number(totaisPdf.ind7_filtrado || 0);
+      const totalSssPdf = Number(totaisPdf.ind7_sss || 0);
+      const varTotalPdf = calcVariacaoPct(totalFilPdf, totalSssPdf);
+      y = addSectionTitle(
+        doc,
+        `7. SSS por Gênero (${metricaTexto7}): ${fmtNum(totalFilPdf, isValor7)} vs. ${fmtNum(totalSssPdf, isValor7)} (${fmtPct(varTotalPdf)})`,
+        y
+      );
+      doc.autoTable({
+        startY: y,
+        head: [["Gênero", `Período sss - ${metricaTexto7}`, `Periodo filtrado - ${metricaTexto7}`, "Variação"]],
+        body: ultimoDados.ind7.length
+          ? ultimoDados.ind7.map(r => [
+              r.Genero,
+              fmtNum(r.Valor_sss, isValor7),
+              fmtNum(r.Valor_filtrado, isValor7),
+              fmtPct(r.Variacao_pct)
+            ])
+          : [["Nenhum dado de SSS encontrado para os filtros selecionados.", "-", "-", "-"]],
+        theme: "grid",
+        headStyles: { fillColor: [51, 71, 91], fontSize: 8.5 },
+        bodyStyles: { fontSize: 8.5, textColor: [31, 41, 55] },
+        didParseCell: function (data) {
+          if (data.section === "body" && data.column.index === 3) {
+            const pct = Number(ultimoDados.ind7[data.row.index]?.Variacao_pct || 0);
+            if (pct > 0) {
+              data.cell.styles.fillColor = [220, 252, 231];
+              data.cell.styles.textColor = [21, 128, 61];
+              data.cell.styles.fontStyle = "bold";
+            } else if (pct < 0) {
+              data.cell.styles.fillColor = [254, 226, 226];
+              data.cell.styles.textColor = [185, 28, 28];
+              data.cell.styles.fontStyle = "bold";
+            }
+          }
+        },
+        margin: { left: 14, right: 14 }
+      });
+
+      const slugLoja = loja.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+      doc.save(`dash_comercial_${slugLoja}.pdf`);
+    }
+
+    document.querySelectorAll("select").forEach(el => {
+      el.addEventListener("change", atualizarDashboard);
+    });
+
+    document.getElementById("btn-metric-pecas").addEventListener("click", () => {
+      metricaInd5 = "pecas";
+      document.getElementById("btn-metric-pecas").classList.add("active");
+      document.getElementById("btn-metric-valor").classList.remove("active");
+      atualizarDashboard();
+    });
+
+    document.getElementById("btn-metric-valor").addEventListener("click", () => {
+      metricaInd5 = "valor";
+      document.getElementById("btn-metric-valor").classList.add("active");
+      document.getElementById("btn-metric-pecas").classList.remove("active");
+      atualizarDashboard();
+    });
+
+    document.getElementById("btn-i7-metric-pecas").addEventListener("click", () => {
+      metricaInd7 = "pecas";
+      document.getElementById("btn-i7-metric-pecas").classList.add("active");
+      document.getElementById("btn-i7-metric-valor").classList.remove("active");
+      atualizarDashboard();
+    });
+
+    document.getElementById("btn-i7-metric-valor").addEventListener("click", () => {
+      metricaInd7 = "valor";
+      document.getElementById("btn-i7-metric-valor").classList.add("active");
+      document.getElementById("btn-i7-metric-pecas").classList.remove("active");
+      atualizarDashboard();
+    });
+
+    document.getElementById("btn-export-pdf").addEventListener("click", exportarPDF);
+
+    atualizarDashboard();
+  </script>
+</body>
+</html>
