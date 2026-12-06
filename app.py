@@ -72,6 +72,21 @@ PV_COD_TO_LOJA = {item["id_pv"]: item["loja"] for item in DE_PARA_LOJAS}
 PV_TEXT_TO_LOJA = {item["ponto_venda"].strip().lower(): item["loja"] for item in DE_PARA_LOJAS}
 COMPANHIA_TO_LOJA = {item["companhia"].strip().lower(): item["loja"] for item in DE_PARA_LOJAS}
 
+MES_NOME_TO_NUM = {
+    "jan": 1, "janeiro": 1,
+    "fev": 2, "fevereiro": 2,
+    "mar": 3, "marco": 3, "março": 3,
+    "abr": 4, "abril": 4,
+    "mai": 5, "maio": 5,
+    "jun": 6, "junho": 6,
+    "jul": 7, "julho": 7,
+    "ago": 8, "agosto": 8,
+    "set": 9, "setembro": 9,
+    "out": 10, "outubro": 10,
+    "nov": 11, "novembro": 11,
+    "dez": 12, "dezembro": 12,
+}
+
 _USERS_CACHE = {"data": {}, "expires_at": 0.0}
 
 
@@ -221,6 +236,43 @@ def _clean_int_or_str(val) -> str:
     return s
 
 
+def _parse_ano_int(val) -> int | None:
+    s = _clean_int_or_str(val)
+    if not s:
+        return None
+    if re.match(r"^\d{4}$", s):
+        return int(s)
+    if re.match(r"^\d{2}$", s):
+        yy = int(s)
+        return 2000 + yy if yy < 70 else 1900 + yy
+    return None
+
+
+def _parse_mes_num(val) -> int | None:
+    if val is None or pd.isna(val):
+        return None
+    s = _clean_int_or_str(val)
+    if not s:
+        return None
+    if s.isdigit():
+        m = int(s)
+        return m if 1 <= m <= 12 else None
+    key = _norm_str(s).rstrip(".")
+    if key in MES_NOME_TO_NUM:
+        return MES_NOME_TO_NUM[key]
+    key3 = key[:3]
+    return MES_NOME_TO_NUM.get(key3)
+
+
+def _format_periodo_label(anos_set: set[int], meses_nums: list[int], mes_labels_map: dict[int, str]) -> str:
+    anos_ord = sorted(anos_set)
+    ano_txt = ", ".join(str(a) for a in anos_ord) if anos_ord else "Todos"
+    if not meses_nums:
+        return f"Todos/{ano_txt}"
+    mes_txt = ", ".join(mes_labels_map.get(m, f"{m:02d}") for m in sorted(set(meses_nums)))
+    return f"{mes_txt}/{ano_txt}"
+
+
 def get_valid_users(force_reload: bool = False) -> dict[str, str]:
     now = time.time()
     if not force_reload and _USERS_CACHE["data"] and now < _USERS_CACHE["expires_at"]:
@@ -296,6 +348,7 @@ def build_datasets():
         pv_col = find_col(df_c, ["Ponto Venda Cód", "Ponto Venda Cod"])
         pecas_col = find_col(df_c, ["Peças", "Pecas"])
         artigo_col = find_col(df_c, ["Artigo"])
+        item_col = find_col(df_c, ["Item"])
         embarque_col = find_col(df_c, ["Embarque"])
         status_col = find_col(df_c, ["Status"])
 
@@ -319,6 +372,10 @@ def build_datasets():
         df_c["Artigo_clean"] = (
             df_c[artigo_col].astype(str).str.strip()
             if artigo_col else ""
+        )
+        df_c["Item_clean"] = (
+            df_c[item_col].fillna("Sem Item").astype(str).str.strip()
+            if item_col else "Sem Item"
         )
         df_c["Produto_cod"] = df_c["Artigo_clean"].str.slice(0, 4)
 
@@ -356,12 +413,12 @@ def build_datasets():
             .sort_values(["Loja", "Chave_Crono"], ascending=[True, True])
         )
 
-        # Indicador 6: Aguardando faturamento (Pendente ou Suspensa) por Produto e MMYY, guardando Chave_Mes
+        # Indicador 6: Aguardando faturamento (Pendente ou Suspensa) por Produto, Item e MMYY
         ind6 = (
             df_c[mask_pend_susp & df_c["Embarque_MMYY"].notna() & df_c["Chave_Mes"].notna()]
-            .groupby(["Loja", "Produto_cod", "Chave_Mes", "Embarque_MMYY"], as_index=False)["Pecas_num"]
+            .groupby(["Loja", "Produto_cod", "Item_clean", "Chave_Mes", "Embarque_MMYY"], as_index=False)["Pecas_num"]
             .sum()
-            .rename(columns={"Produto_cod": "Produto", "Pecas_num": "Pecas_Aguardando"})
+            .rename(columns={"Produto_cod": "Produto", "Item_clean": "Item", "Pecas_num": "Pecas_Aguardando"})
             .sort_values(["Loja", "Embarque_MMYY", "Pecas_Aguardando"], ascending=[True, True, False])
         )
         produtos_ind6 = sorted([p for p in ind6["Produto"].unique().tolist() if p])
@@ -388,7 +445,7 @@ def build_datasets():
     else:
         ind1 = pd.DataFrame(columns=["Loja", "Artigo", "Pecas_Atrasadas"])
         ind2 = pd.DataFrame(columns=["Loja", "Chave_Crono", "Embarque_MMYYQ", "Pecas_Atrasadas"])
-        ind6 = pd.DataFrame(columns=["Loja", "Produto", "Chave_Mes", "Embarque_MMYY", "Pecas_Aguardando"])
+        ind6 = pd.DataFrame(columns=["Loja", "Produto", "Item", "Chave_Mes", "Embarque_MMYY", "Pecas_Aguardando"])
         ind5_pendente = pd.DataFrame(columns=["Loja", "Produto", "Pendente"])
         produtos_ind6 = []
 
@@ -515,7 +572,7 @@ def build_datasets():
     del df_sv
     gc.collect()
 
-    # --- 4. Tab_vendas.xlsx (Indicador 5) ---
+    # --- 4. Tab_vendas.xlsx (Indicadores 5 e 7 - SSS) ---
     df_v = load_excel_safe(path_vendas)
 
     if not df_v.empty:
@@ -533,8 +590,8 @@ def build_datasets():
 
         df_v["Loja"] = [
             map_loja_from_cnpj_or_pv(
-                df_v[cnpj_col_v].iloc[i] if cnpj_col_v else None,
-                df_v[pv_col_v].iloc[i] if pv_col_v else None,
+                cnpj_val=df_v[cnpj_col_v].iloc[i] if cnpj_col_v else None,
+                pv_val=df_v[pv_col_v].iloc[i] if pv_col_v else None,
             )
             for i in range(len(df_v))
         ]
@@ -568,6 +625,9 @@ def build_datasets():
             df_v[mes_col_v].apply(_clean_int_or_str)
             if mes_col_v else ""
         )
+        df_v["Ano_num"] = df_v["Ano"].apply(_parse_ano_int)
+        df_v["Mes_num"] = df_v["Mes"].apply(_parse_mes_num)
+
         df_v["Pecas_liq"] = (
             pd.to_numeric(df_v[pecas_liq_col], errors="coerce").fillna(0.0)
             if pecas_liq_col else 0.0
@@ -584,19 +644,36 @@ def build_datasets():
             )[["Pecas_liq", "Valor_liq"]]
             .sum()
         )
-        anos_v = sorted([a for a in ind5["Ano"].unique().tolist() if a])
+
+        ind7_base = (
+            df_v.groupby(
+                ["Loja", "Produto_cod", "Negocio", "Grupo", "Genero", "Ano_num", "Ano", "Mes_num", "Mes"],
+                as_index=False
+            )[["Pecas_liq", "Valor_liq"]]
+            .sum()
+        )
+
+        anos_v = sorted(
+            [a for a in ind5["Ano"].unique().tolist() if a],
+            key=lambda x: (0, int(x)) if x.isdigit() else (1, x),
+            reverse=True
+        )
         meses_v = sorted(
             [m for m in ind5["Mes"].unique().tolist() if m],
-            key=lambda x: (0, int(x)) if x.isdigit() else (1, x)
+            key=lambda x: (0, _parse_mes_num(x) or 99, x)
         )
-        grupos_v = sorted(ind5["Grupo"].unique().tolist())
-        generos_v = sorted(ind5["Genero"].unique().tolist())
-        negocios_v = sorted(ind5["Negocio"].unique().tolist())
+        grupos_v = sorted([g for g in ind5["Grupo"].unique().tolist() if g])
+        generos_v = sorted([g for g in ind5["Genero"].unique().tolist() if g])
+        negocios_v = sorted([n for n in ind5["Negocio"].unique().tolist() if n])
+        produtos_ind7 = sorted([p for p in df_v["Produto_cod"].unique().tolist() if p])
     else:
         ind5 = pd.DataFrame(
             columns=["Loja", "Ano", "Mes", "Grupo", "Genero", "Negocio", "Produto_cod", "Descricao_produto", "Pecas_liq", "Valor_liq"]
         )
-        anos_v, meses_v, grupos_v, generos_v, negocios_v = [], [], [], [], []
+        ind7_base = pd.DataFrame(
+            columns=["Loja", "Produto_cod", "Negocio", "Grupo", "Genero", "Ano_num", "Ano", "Mes_num", "Mes", "Pecas_liq", "Valor_liq"]
+        )
+        anos_v, meses_v, grupos_v, generos_v, negocios_v, produtos_ind7 = [], [], [], [], [], []
 
     del df_v
     gc.collect()
@@ -610,6 +687,7 @@ def build_datasets():
         "ind5_estoque": ind5_estoque.to_dict(orient="records"),
         "ind5_pendente": ind5_pendente.to_dict(orient="records"),
         "ind6": ind6.to_dict(orient="records"),
+        "ind7_base": ind7_base.to_dict(orient="records"),
         "filtros": {
             "lojas": ["Todas"] + LOJAS_ORDEM,
             "colecoes": ["Todas"] + colecoes_sv,
@@ -620,6 +698,7 @@ def build_datasets():
             "generos": ["Todos"] + generos_v,
             "negocios": ["Todos"] + negocios_v,
             "produtos_ind6": ["Todos"] + produtos_ind6,
+            "produtos_ind7": ["Todos"] + produtos_ind7,
         },
         "ref_date": ref_date.strftime("%d/%m/%Y"),
     }
@@ -712,6 +791,13 @@ def api_dados():
 
     i6_produto = request.args.get("i6_produto", "Todos")
 
+    i7_produto = request.args.get("i7_produto", "Todos").strip()
+    i7_negocio = request.args.get("i7_negocio", "Todos")
+    i7_grupo = request.args.get("i7_grupo", "Todos")
+    i7_ano = request.args.get("i7_ano", "Todos")
+    i7_mes = request.args.get("i7_mes", "Todos")
+    i7_metrica = request.args.get("i7_metrica", "pecas")
+
     # Indicador 1
     r1 = [x for x in DATA_CACHE["ind1"] if loja == "Todas" or x["Loja"] == loja]
     agg1 = {}
@@ -723,7 +809,7 @@ def api_dados():
         if v > 0
     ]
 
-    # Indicador 2 (inalterado)
+    # Indicador 2 (inalterado na regra de dados)
     r2 = [
         x for x in DATA_CACHE["ind2"]
         if (loja == "Todas" or x["Loja"] == loja)
@@ -827,18 +913,90 @@ def api_dados():
     ]
     agg6 = {}
     for x in r6:
-        chave = (x["Produto"], x["Embarque_MMYY"], int(x["Chave_Mes"]))
+        chave = (x["Produto"], x["Item"], x["Embarque_MMYY"], int(x["Chave_Mes"]))
         agg6[chave] = agg6.get(chave, 0.0) + x["Pecas_Aguardando"]
     res6 = [
         {
             "Produto": prod,
+            "Item": item_nome,
             "Embarque": emb,
             "Pecas_Aguardando": round(val, 2),
             "Atrasado": bool(c_mes < ref_chave_mes),
         }
-        for (prod, emb, c_mes), val in sorted(agg6.items(), key=lambda item: (item[0][1], -item[1]))
+        for (prod, item_nome, emb, c_mes), val in sorted(agg6.items(), key=lambda item: (item[0][2], -item[1]))
         if val > 0
     ]
+
+    # Indicador 7: SSS (Same Store Sales / Same Period Prior Year por Gênero e filtros)
+    filtro_prod_4 = i7_produto[:4].upper() if i7_produto and i7_produto != "Todos" else "Todos"
+    mes_alvo_num = _parse_mes_num(i7_mes) if i7_mes != "Todos" else None
+    ano_alvo_num = _parse_ano_int(i7_ano) if i7_ano != "Todos" else None
+
+    r7_base = [
+        x for x in DATA_CACHE["ind7_base"]
+        if (loja == "Todas" or x["Loja"] == loja)
+        and (filtro_prod_4 == "Todos" or x["Produto_cod"].upper() == filtro_prod_4)
+        and (i7_negocio == "Todos" or x["Negocio"] == i7_negocio)
+        and (i7_grupo == "Todos" or x["Grupo"] == i7_grupo)
+        and x["Ano_num"] is not None
+    ]
+
+    if mes_alvo_num is not None:
+        r7_base = [x for x in r7_base if x["Mes_num"] == mes_alvo_num]
+
+    anos_disponiveis = sorted({x["Ano_num"] for x in r7_base if x["Ano_num"] is not None})
+    if ano_alvo_num is not None:
+        anos_atual = {ano_alvo_num}
+        anos_sss = {ano_alvo_num - 1}
+    elif anos_disponiveis:
+        max_ano = max(anos_disponiveis)
+        anos_atual = {max_ano}
+        anos_sss = {max_ano - 1}
+    else:
+        anos_atual = set()
+        anos_sss = set()
+
+    mes_labels_map = {}
+    for x in r7_base:
+        if x["Mes_num"] is not None and x["Mes"]:
+            mes_labels_map[x["Mes_num"]] = x["Mes"]
+
+    meses_no_recorte = [x["Mes_num"] for x in r7_base if x["Mes_num"] is not None]
+    periodo_sss_label = _format_periodo_label(anos_sss, meses_no_recorte, mes_labels_map)
+    periodo_filtrado_label = _format_periodo_label(anos_atual, meses_no_recorte, mes_labels_map)
+
+    campo_i7 = "Pecas_liq" if i7_metrica == "pecas" else "Valor_liq"
+    sss_por_genero = {}
+    atual_por_genero = {}
+
+    for x in r7_base:
+        gen = x["Genero"] or "Sem Gênero"
+        val = float(x[campo_i7] or 0.0)
+        if x["Ano_num"] in anos_sss:
+            sss_por_genero[gen] = sss_por_genero.get(gen, 0.0) + val
+        if x["Ano_num"] in anos_atual:
+            atual_por_genero[gen] = atual_por_genero.get(gen, 0.0) + val
+
+    todos_generos_i7 = sorted(set(sss_por_genero.keys()).union(set(atual_por_genero.keys())))
+    res7 = []
+    for gen in todos_generos_i7:
+        v_sss = round(sss_por_genero.get(gen, 0.0), 2)
+        v_atual = round(atual_por_genero.get(gen, 0.0), 2)
+        if v_sss != 0:
+            variacao_pct = round(((v_atual - v_sss) / abs(v_sss)) * 100.0, 2)
+        else:
+            variacao_pct = 100.0 if v_atual > 0 else (-100.0 if v_atual < 0 else 0.0)
+
+        res7.append({
+            "Genero": gen,
+            "Periodo_sss": periodo_sss_label,
+            "Periodo_filtrado": periodo_filtrado_label,
+            "Valor_sss": v_sss,
+            "Valor_filtrado": v_atual,
+            "Variacao_pct": variacao_pct,
+        })
+
+    res7.sort(key=lambda item: item["Valor_filtrado"], reverse=True)
 
     totais = {
         "ind1": round(sum(item["Pecas_Atrasadas"] for item in res1), 2),
@@ -847,6 +1005,8 @@ def api_dados():
         "ind4": round(sum(item["Estoque"] for item in res4), 2),
         "ind5": round(sum(item["Valor"] for item in res5), 2),
         "ind6": round(sum(item["Pecas_Aguardando"] for item in res6), 2),
+        "ind7_sss": round(sum(item["Valor_sss"] for item in res7), 2),
+        "ind7_filtrado": round(sum(item["Valor_filtrado"] for item in res7), 2),
     }
 
     return jsonify({
@@ -856,6 +1016,7 @@ def api_dados():
         "ind4": res4,
         "ind5": res5,
         "ind6": res6,
+        "ind7": res7,
         "totais": totais,
     })
 
