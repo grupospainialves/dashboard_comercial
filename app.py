@@ -86,8 +86,8 @@ def get_ref_date() -> date:
 def get_ref_chave_crono(ref_date: date | None = None) -> int:
     """
     Chave cronológica com quinzena (usada no Indicador 2):
-    - Antes do dia 15 -> quinzena 1
-    - A partir do dia 15 -> quinzena 2
+- Antes do dia 15 -> quinzena 1
+- A partir do dia 15 -> quinzena 2
     """
     d = ref_date or get_ref_date()
     quinzena = 1 if d.day < 15 else 2
@@ -152,8 +152,8 @@ def map_loja_from_cnpj_or_pv(cnpj_val=None, pv_val=None) -> str | None:
 def resolver_loja_usuario(username: str | None) -> str | None:
     """
     Retorna:
-    - None se o usuário tiver acesso irrestrito ('SpainiAlves')
-    - O nome oficial da loja em LOJAS_ORDEM se for um usuário de loja
+- None se o usuário tiver acesso irrestrito ('SpainiAlves')
+- O nome oficial da loja em LOJAS_ORDEM se for um usuário de loja
     """
     if not username:
         return None
@@ -840,6 +840,15 @@ def api_dados():
         if val > 0
     ]
 
+    totais = {
+        "ind1": round(sum(item["Pecas_Atrasadas"] for item in res1), 2),
+        "ind2": round(sum(item["Pecas_Atrasadas"] for item in res2), 2),
+        "ind3": round(sum(item["Estoque"] for item in res3), 2),
+        "ind4": round(sum(item["Estoque"] for item in res4), 2),
+        "ind5": round(sum(item["Valor"] for item in res5), 2),
+        "ind6": round(sum(item["Pecas_Aguardando"] for item in res6), 2),
+    }
+
     return jsonify({
         "ind1": res1,
         "ind2": res2,
@@ -847,6 +856,7 @@ def api_dados():
         "ind4": res4,
         "ind5": res5,
         "ind6": res6,
+        "totais": totais,
     })
 
 
