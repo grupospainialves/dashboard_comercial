@@ -323,3 +323,18 @@ tbody tr.row-alerta {
   font-size: 0.85rem;
   text-align: center;
 }
+.var-positiva {
+  background-color: #dcfce7;
+  color: #15803d;
+  font-weight: 700;
+}
+
+.var-negativa {
+  background-color: #fee2e2;
+  color: #b91c1c;
+  font-weight: 700;
+}
+#tbl-ind7 th,
+#tbl-ind7 td {
+  text-align: center;
+}

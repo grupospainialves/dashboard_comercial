@@ -9,6 +9,114 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+  <style>
+    .ms-control {
+      position: relative;
+      display: inline-block;
+      min-width: 155px;
+      vertical-align: middle;
+    }
+    .ms-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+      padding: 6px 10px;
+      font-size: 0.88rem;
+      color: #1f2937;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      cursor: pointer;
+      text-align: left;
+    }
+    .ms-btn:hover:not(:disabled) {
+      border-color: #64748b;
+    }
+    .ms-btn:disabled {
+      background: #f1f5f9;
+      color: #64748b;
+      cursor: not-allowed;
+    }
+    .ms-btn-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 190px;
+    }
+    .ms-popover {
+      display: none;
+      position: absolute;
+      top: calc(100% + 4px);
+      left: 0;
+      z-index: 999;
+      min-width: 220px;
+      max-height: 290px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14);
+      padding: 8px;
+    }
+    .ms-popover.open {
+      display: block;
+    }
+    .ms-search {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 5px 8px;
+      margin-bottom: 6px;
+      font-size: 0.84rem;
+      border: 1px solid #cbd5e1;
+      border-radius: 5px;
+    }
+    .ms-actions {
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 6px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .ms-action-link {
+      font-size: 0.78rem;
+      color: #33475b;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 4px;
+      padding: 2px 6px;
+      cursor: pointer;
+    }
+    .ms-action-link:hover {
+      background: #e2e8f0;
+    }
+    .ms-options {
+      max-height: 185px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .ms-option {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 6px;
+      border-radius: 4px;
+      font-size: 0.85rem;
+      color: #1f2937;
+      cursor: pointer;
+      user-select: none;
+    }
+    .ms-option:hover {
+      background: #f1f5f9;
+    }
+    .ms-option input[type="checkbox"] {
+      margin: 0;
+      cursor: pointer;
+    }
+  </style>
 </head>
 <body>
   <header class="topbar">
@@ -23,9 +131,9 @@
     <div class="top-actions">
       <div class="loja-filter-box">
         <label for="filtro-loja">Loja:</label>
-        <select id="filtro-loja" {% if loja_permitida %}disabled{% endif %}>
+        <select id="filtro-loja" multiple data-all-label="Todas" {% if loja_permitida %}disabled{% endif %}>
           {% for l in filtros.lojas %}
-            <option value="{{ l }}">{{ l }}</option>
+            <option value="{{ l }}" {% if loja_permitida and l == loja_permitida %}selected{% endif %}>{{ l }}</option>
           {% endfor %}
         </select>
       </div>
@@ -81,14 +189,14 @@
         </div>
         <div class="filters-inline">
           <label>Col com:
-            <select id="i3-col-com">
+            <select id="i3-col-com" multiple data-all-label="Todas">
               {% for c in filtros.col_com %}
                 <option value="{{ c }}">{{ c }}</option>
               {% endfor %}
             </select>
           </label>
           <label>Coleção:
-            <select id="i3-colecao">
+            <select id="i3-colecao" multiple data-all-label="Todas">
               {% for col in filtros.colecoes %}
                 <option value="{{ col }}">{{ col }}</option>
               {% endfor %}
@@ -110,14 +218,14 @@
         </div>
         <div class="filters-inline">
           <label>Col com:
-            <select id="i4-col-com">
+            <select id="i4-col-com" multiple data-all-label="Todas">
               {% for c in filtros.col_com %}
                 <option value="{{ c }}">{{ c }}</option>
               {% endfor %}
             </select>
           </label>
           <label>Coleção:
-            <select id="i4-colecao">
+            <select id="i4-colecao" multiple data-all-label="Todas">
               {% for col in filtros.colecoes %}
                 <option value="{{ col }}">{{ col }}</option>
               {% endfor %}
@@ -144,35 +252,35 @@
       </div>
       <div class="filters-inline">
         <label>Ano:
-          <select id="i5-ano">
+          <select id="i5-ano" multiple data-all-label="Todos">
             {% for a in filtros.anos %}
               <option value="{{ a }}">{{ a }}</option>
             {% endfor %}
           </select>
         </label>
         <label>Mês:
-          <select id="i5-mes">
+          <select id="i5-mes" multiple data-all-label="Todos">
             {% for m in filtros.meses %}
               <option value="{{ m }}">{{ m }}</option>
             {% endfor %}
           </select>
         </label>
         <label>Grupo:
-          <select id="i5-grupo">
+          <select id="i5-grupo" multiple data-all-label="Todos">
             {% for g in filtros.grupos %}
               <option value="{{ g }}">{{ g }}</option>
             {% endfor %}
           </select>
         </label>
         <label>Gênero:
-          <select id="i5-genero">
+          <select id="i5-genero" multiple data-all-label="Todos">
             {% for gen in filtros.generos %}
               <option value="{{ gen }}">{{ gen }}</option>
             {% endfor %}
           </select>
         </label>
         <label>Negócio:
-          <select id="i5-negocio">
+          <select id="i5-negocio" multiple data-all-label="Todos">
             {% for n in filtros.negocios %}
               <option value="{{ n }}">{{ n }}</option>
             {% endfor %}
@@ -208,7 +316,7 @@
       </div>
       <div class="filters-inline">
         <label>Produto:
-          <select id="i6-produto">
+          <select id="i6-produto" multiple data-all-label="Todos">
             {% for p in filtros.produtos_ind6 %}
               <option value="{{ p }}">{{ p }}</option>
             {% endfor %}
@@ -244,35 +352,35 @@
       </div>
       <div class="filters-inline">
         <label>Produto:
-          <select id="i7-produto">
+          <select id="i7-produto" multiple data-all-label="Todos">
             {% for p in filtros.produtos_ind7 %}
               <option value="{{ p }}">{{ p }}</option>
             {% endfor %}
           </select>
         </label>
         <label>Negócio:
-          <select id="i7-negocio">
+          <select id="i7-negocio" multiple data-all-label="Todos">
             {% for n in filtros.negocios %}
               <option value="{{ n }}">{{ n }}</option>
             {% endfor %}
           </select>
         </label>
         <label>Grupo:
-          <select id="i7-grupo">
+          <select id="i7-grupo" multiple data-all-label="Todos">
             {% for g in filtros.grupos %}
               <option value="{{ g }}">{{ g }}</option>
             {% endfor %}
           </select>
         </label>
         <label>Ano:
-          <select id="i7-ano">
+          <select id="i7-ano" multiple data-all-label="Todos">
             {% for a in filtros.anos %}
               <option value="{{ a }}">{{ a }}</option>
             {% endfor %}
           </select>
         </label>
         <label>Mês:
-          <select id="i7-mes">
+          <select id="i7-mes" multiple data-all-label="Todos">
             {% for m in filtros.meses %}
               <option value="{{ m }}">{{ m }}</option>
             {% endfor %}
@@ -308,6 +416,180 @@
       totais: { ind1: 0, ind2: 0, ind3: 0, ind4: 0, ind5: 0, ind6: 0, ind7_sss: 0, ind7_filtrado: 0 }
     };
 
+    const multiSelectApis = {};
+
+    function initMultiSelect(selectEl, onChangeCallback) {
+      const allLabel = selectEl.dataset.allLabel || "Todos";
+      const isDisabled = selectEl.disabled;
+
+      selectEl.style.display = "none";
+
+      const wrapper = document.createElement("div");
+      wrapper.className = "ms-control";
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ms-btn";
+      btn.disabled = isDisabled;
+
+      const btnLabel = document.createElement("span");
+      btnLabel.className = "ms-btn-label";
+
+      const arrow = document.createElement("span");
+      arrow.textContent = "▾";
+
+      btn.appendChild(btnLabel);
+      btn.appendChild(arrow);
+
+      const popover = document.createElement("div");
+      popover.className = "ms-popover";
+
+      const searchInput = document.createElement("input");
+      searchInput.type = "text";
+      searchInput.className = "ms-search";
+      searchInput.placeholder = "Buscar...";
+
+      const actionsRow = document.createElement("div");
+      actionsRow.className = "ms-actions";
+
+      const btnAll = document.createElement("button");
+      btnAll.type = "button";
+      btnAll.className = "ms-action-link";
+      btnAll.textContent = "Todos";
+
+      const btnClear = document.createElement("button");
+      btnClear.type = "button";
+      btnClear.className = "ms-action-link";
+      btnClear.textContent = "Limpar";
+
+      actionsRow.appendChild(btnAll);
+      actionsRow.appendChild(btnClear);
+
+      const optionsBox = document.createElement("div");
+      optionsBox.className = "ms-options";
+
+      const optionEntries = [];
+      Array.from(selectEl.options).forEach(opt => {
+        const row = document.createElement("label");
+        row.className = "ms-option";
+
+        const chk = document.createElement("input");
+        chk.type = "checkbox";
+        chk.value = opt.value;
+        chk.checked = opt.selected;
+
+        const txt = document.createElement("span");
+        txt.textContent = opt.textContent;
+
+        chk.addEventListener("change", () => {
+          opt.selected = chk.checked;
+          refreshLabel();
+          if (onChangeCallback) onChangeCallback();
+        });
+
+        row.appendChild(chk);
+        row.appendChild(txt);
+        optionsBox.appendChild(row);
+        optionEntries.push({ opt, chk, row, textLower: txt.textContent.toLowerCase() });
+      });
+
+      function getSelectedValues() {
+        return optionEntries.filter(e => e.chk.checked).map(e => e.opt.value);
+      }
+
+      function getDisplaySummary() {
+        const sel = optionEntries.filter(e => e.chk.checked).map(e => e.opt.textContent.trim());
+        if (!sel.length || sel.length === optionEntries.length) {
+          return allLabel;
+        }
+        if (sel.length <= 2) {
+          return sel.join(", ");
+        }
+        return `${sel.length} selecionados`;
+      }
+
+      function refreshLabel() {
+        const summary = getDisplaySummary();
+        btnLabel.textContent = summary;
+        btn.title = summary;
+      }
+
+      btnAll.addEventListener("click", () => {
+        optionEntries.forEach(e => {
+          if (e.row.style.display !== "none") {
+            e.chk.checked = true;
+            e.opt.selected = true;
+          }
+        });
+        refreshLabel();
+        if (onChangeCallback) onChangeCallback();
+      });
+
+      btnClear.addEventListener("click", () => {
+        optionEntries.forEach(e => {
+          e.chk.checked = false;
+          e.opt.selected = false;
+        });
+        refreshLabel();
+        if (onChangeCallback) onChangeCallback();
+      });
+
+      searchInput.addEventListener("input", () => {
+        const q = searchInput.value.trim().toLowerCase();
+        optionEntries.forEach(e => {
+          e.row.style.display = !q || e.textLower.includes(q) ? "" : "none";
+        });
+      });
+
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        if (isDisabled) return;
+        const willOpen = !popover.classList.contains("open");
+        document.querySelectorAll(".ms-popover.open").forEach(p => p.classList.remove("open"));
+        if (willOpen) {
+          popover.classList.add("open");
+          searchInput.value = "";
+          optionEntries.forEach(e => { e.row.style.display = ""; });
+          setTimeout(() => searchInput.focus(), 10);
+        }
+      });
+
+      popover.addEventListener("click", (ev) => ev.stopPropagation());
+
+      popover.appendChild(searchInput);
+      popover.appendChild(actionsRow);
+      popover.appendChild(optionsBox);
+
+      wrapper.appendChild(btn);
+      wrapper.appendChild(popover);
+      selectEl.parentNode.insertBefore(wrapper, selectEl.nextSibling);
+
+      refreshLabel();
+
+      multiSelectApis[selectEl.id] = {
+        getValues: getSelectedValues,
+        getSummary: getDisplaySummary
+      };
+    }
+
+    document.addEventListener("click", () => {
+      document.querySelectorAll(".ms-popover.open").forEach(p => p.classList.remove("open"));
+    });
+
+    function getMultiValues(id) {
+      return multiSelectApis[id] ? multiSelectApis[id].getValues() : [];
+    }
+
+    function getMultiSummary(id) {
+      return multiSelectApis[id] ? multiSelectApis[id].getSummary() : "Todos";
+    }
+
+    function appendMultiParam(params, key, values) {
+      if (Array.isArray(values) && values.length > 0) {
+        values.forEach(v => params.append(key, v));
+      }
+    }
+
     const dataLabelsPlugin = {
       id: "dataLabelsPlugin",
       afterDatasetsDraw(chart) {
@@ -339,11 +621,6 @@
         ctx.restore();
       }
     };
-
-    function getLojaSelecionada() {
-      if (LOJA_PERMITIDA) return LOJA_PERMITIDA;
-      return document.getElementById("filtro-loja").value;
-    }
 
     function fmtNum(val, isMoeda = false) {
       if (isMoeda) {
@@ -414,26 +691,35 @@
     }
 
     async function atualizarDashboard() {
-      const params = new URLSearchParams({
-        loja: getLojaSelecionada(),
-        i3_col_com: document.getElementById("i3-col-com").value,
-        i3_colecao: document.getElementById("i3-colecao").value,
-        i4_col_com: document.getElementById("i4-col-com").value,
-        i4_colecao: document.getElementById("i4-colecao").value,
-        i5_ano: document.getElementById("i5-ano").value,
-        i5_mes: document.getElementById("i5-mes").value,
-        i5_grupo: document.getElementById("i5-grupo").value,
-        i5_genero: document.getElementById("i5-genero").value,
-        i5_negocio: document.getElementById("i5-negocio").value,
-        i5_metrica: metricaInd5,
-        i6_produto: document.getElementById("i6-produto").value,
-        i7_produto: document.getElementById("i7-produto").value,
-        i7_negocio: document.getElementById("i7-negocio").value,
-        i7_grupo: document.getElementById("i7-grupo").value,
-        i7_ano: document.getElementById("i7-ano").value,
-        i7_mes: document.getElementById("i7-mes").value,
-        i7_metrica: metricaInd7
-      });
+      const params = new URLSearchParams();
+
+      if (LOJA_PERMITIDA) {
+        params.append("loja", LOJA_PERMITIDA);
+      } else {
+        appendMultiParam(params, "loja", getMultiValues("filtro-loja"));
+      }
+
+      appendMultiParam(params, "i3_col_com", getMultiValues("i3-col-com"));
+      appendMultiParam(params, "i3_colecao", getMultiValues("i3-colecao"));
+
+      appendMultiParam(params, "i4_col_com", getMultiValues("i4-col-com"));
+      appendMultiParam(params, "i4_colecao", getMultiValues("i4-colecao"));
+
+      appendMultiParam(params, "i5_ano", getMultiValues("i5-ano"));
+      appendMultiParam(params, "i5_mes", getMultiValues("i5-mes"));
+      appendMultiParam(params, "i5_grupo", getMultiValues("i5-grupo"));
+      appendMultiParam(params, "i5_genero", getMultiValues("i5-genero"));
+      appendMultiParam(params, "i5_negocio", getMultiValues("i5-negocio"));
+      params.append("i5_metrica", metricaInd5);
+
+      appendMultiParam(params, "i6_produto", getMultiValues("i6-produto"));
+
+      appendMultiParam(params, "i7_produto", getMultiValues("i7-produto"));
+      appendMultiParam(params, "i7_negocio", getMultiValues("i7-negocio"));
+      appendMultiParam(params, "i7_grupo", getMultiValues("i7-grupo"));
+      appendMultiParam(params, "i7_ano", getMultiValues("i7-ano"));
+      appendMultiParam(params, "i7_mes", getMultiValues("i7-mes"));
+      params.append("i7_metrica", metricaInd7);
 
       const resp = await fetch(`/api/dados?${params.toString()}`);
       const dados = await resp.json();
@@ -596,22 +882,22 @@
       const { jsPDF } = window.jspdf;
       const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
 
-      const loja = getLojaSelecionada();
-      const i3Col = document.getElementById("i3-col-com").value;
-      const i3Colecao = document.getElementById("i3-colecao").value;
-      const i4Col = document.getElementById("i4-col-com").value;
-      const i4Colecao = document.getElementById("i4-colecao").value;
-      const i5Ano = document.getElementById("i5-ano").value;
-      const i5Mes = document.getElementById("i5-mes").value;
-      const i5Grupo = document.getElementById("i5-grupo").value;
-      const i5Genero = document.getElementById("i5-genero").value;
-      const i5Negocio = document.getElementById("i5-negocio").value;
-      const i6Produto = document.getElementById("i6-produto").value;
-      const i7Produto = document.getElementById("i7-produto").value;
-      const i7Negocio = document.getElementById("i7-negocio").value;
-      const i7Grupo = document.getElementById("i7-grupo").value;
-      const i7Ano = document.getElementById("i7-ano").value;
-      const i7Mes = document.getElementById("i7-mes").value;
+      const loja = LOJA_PERMITIDA || getMultiSummary("filtro-loja");
+      const i3Col = getMultiSummary("i3-col-com");
+      const i3Colecao = getMultiSummary("i3-colecao");
+      const i4Col = getMultiSummary("i4-col-com");
+      const i4Colecao = getMultiSummary("i4-colecao");
+      const i5Ano = getMultiSummary("i5-ano");
+      const i5Mes = getMultiSummary("i5-mes");
+      const i5Grupo = getMultiSummary("i5-grupo");
+      const i5Genero = getMultiSummary("i5-genero");
+      const i5Negocio = getMultiSummary("i5-negocio");
+      const i6Produto = getMultiSummary("i6-produto");
+      const i7Produto = getMultiSummary("i7-produto");
+      const i7Negocio = getMultiSummary("i7-negocio");
+      const i7Grupo = getMultiSummary("i7-grupo");
+      const i7Ano = getMultiSummary("i7-ano");
+      const i7Mes = getMultiSummary("i7-mes");
       const isValor5 = metricaInd5 === "valor";
       const isValor7 = metricaInd7 === "valor";
       const metricaTexto5 = isValor5 ? "Venda - Valor Líquido" : "Peças – Líquido";
@@ -656,7 +942,7 @@
       y += 3;
 
       // 1. Peças Atrasadas por Artigo
-      y = addSectionTitle(doc, `1. Peças Atrasadas por Artigo (A–Z): ${fmtNum(totaisPdf.ind1)}`, y);
+      y = addSectionTitle(doc, `1. Peças Atrasadas por Artigo: ${fmtNum(totaisPdf.ind1)}`, y);
       doc.autoTable({
         startY: y,
         head: [["Artigo", "Peças Atrasadas"]],
@@ -775,12 +1061,12 @@
         margin: { left: 14, right: 14 }
       });
 
-      const slugLoja = loja.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+      const slugLoja = String(loja).toLowerCase().replace(/[^a-z0-9]+/g, "_");
       doc.save(`dash_comercial_${slugLoja}.pdf`);
     }
 
     document.querySelectorAll("select").forEach(el => {
-      el.addEventListener("change", atualizarDashboard);
+      initMultiSelect(el, atualizarDashboard);
     });
 
     document.getElementById("btn-metric-pecas").addEventListener("click", () => {
