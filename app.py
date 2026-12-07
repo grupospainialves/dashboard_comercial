@@ -698,6 +698,7 @@ def build_datasets():
             "generos": ["Todos"] + generos_v,
             "negocios": ["Todos"] + negocios_v,
             "produtos_ind6": ["Todos"] + produtos_ind6,
+            "atrasado_ind6": ["Sim", "Não"],
             "produtos_ind7": ["Todos"] + produtos_ind7,
         },
         "ref_date": ref_date.strftime("%d/%m/%Y"),
@@ -722,6 +723,14 @@ def _get_filtros_para_usuario(loja_permitida: str | None) -> dict:
     else:
         filtros["lojas"] = ["Todas"] + LOJAS_ORDEM
     return filtros
+
+
+def _get_multi_arg(param_name: str, default_all: str = "Todos") -> list[str]:
+    """Lê múltiplos valores de query string e ignora 'Todos'."""
+    vals = [v.strip() for v in request.args.getlist(param_name) if v and v.strip()]
+    if not vals or default_all in vals:
+        return []
+    return vals
 
 
 @app.route("/login", methods=["GET", "POST"])
@@ -789,7 +798,8 @@ def api_dados():
     i5_negocio = request.args.get("i5_negocio", "Todos")
     i5_metrica = request.args.get("i5_metrica", "pecas")
 
-    i6_produto = request.args.get("i6_produto", "Todos")
+    i6_produtos = _get_multi_arg("i6_produto", "Todos")
+    i6_atrasados = _get_multi_arg("i6_atrasado", "Todos")
 
     i7_produto = request.args.get("i7_produto", "Todos").strip()
     i7_negocio = request.args.get("i7_negocio", "Todos")
@@ -909,23 +919,28 @@ def api_dados():
     r6 = [
         x for x in DATA_CACHE["ind6"]
         if (loja == "Todas" or x["Loja"] == loja)
-        and (i6_produto == "Todos" or x["Produto"] == i6_produto)
+        and (not i6_produtos or x["Produto"] in i6_produtos)
     ]
     agg6 = {}
     for x in r6:
         chave = (x["Produto"], x["Item"], x["Embarque_MMYY"], int(x["Chave_Mes"]))
         agg6[chave] = agg6.get(chave, 0.0) + x["Pecas_Aguardando"]
-    res6 = [
-        {
+
+    res6 = []
+    for (prod, item_nome, emb, c_mes), val in sorted(agg6.items(), key=lambda item: (item[0][2], -item[1])):
+        if val <= 0:
+            continue
+        is_atrasado = bool(c_mes < ref_chave_mes)
+        rotulo_atrasado = "Sim" if is_atrasado else "Não"
+        if i6_atrasados and rotulo_atrasado not in i6_atrasados:
+            continue
+        res6.append({
             "Produto": prod,
             "Item": item_nome,
             "Embarque": emb,
             "Pecas_Aguardando": round(val, 2),
-            "Atrasado": bool(c_mes < ref_chave_mes),
-        }
-        for (prod, item_nome, emb, c_mes), val in sorted(agg6.items(), key=lambda item: (item[0][2], -item[1]))
-        if val > 0
-    ]
+            "Atrasado": is_atrasado,
+        })
 
     # Indicador 7: SSS (Same Store Sales / Same Period Prior Year por Gênero e filtros)
     filtro_prod_4 = i7_produto[:4].upper() if i7_produto and i7_produto != "Todos" else "Todos"
