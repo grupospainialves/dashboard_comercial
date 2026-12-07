@@ -339,8 +339,28 @@ def build_datasets():
     path_sem_vendas = os.path.join(base_dir, "Relatorio_Final_Sem_Vendas.xlsx")
     path_vendas = os.path.join(base_dir, "Tab_vendas.xlsx")
     path_estoque = os.path.join(base_dir, "Estoque.xlsx")
+    path_colecao_atual = os.path.join(base_dir, "Colecao_atual.xlsx")
 
-    # --- 1. Relatorio_Consolidado_Geral.xlsx (Indicadores 1, 2, 6 e Pendente do Indicador 5) ---
+    # --- Coleção Atual (Indicador 8) ---
+    df_col_atual = load_excel_safe(path_colecao_atual)
+    colecoes_atuais_norm = set()
+    colecao_atual_label = ""
+    if not df_col_atual.empty:
+        col_atual_col = find_col(df_col_atual, ["Coleção", "Colecao"])
+        if col_atual_col:
+            labels_encontrados = []
+            for v in df_col_atual[col_atual_col].dropna().tolist():
+                txt = str(v).strip()
+                norm_v = _norm_str(txt)
+                if norm_v:
+                    colecoes_atuais_norm.add(norm_v)
+                    if txt not in labels_encontrados:
+                        labels_encontrados.append(txt)
+            colecao_atual_label = ", ".join(labels_encontrados)
+    del df_col_atual
+    gc.collect()
+
+    # --- 1. Relatorio_Consolidado_Geral.xlsx (Indicadores 1, 2, 6, Pendente Ind 5 e Cancelamentos Ind 8) ---
     df_c = load_excel_safe(path_consolidado)
 
     if not df_c.empty:
@@ -351,6 +371,8 @@ def build_datasets():
         item_col = find_col(df_c, ["Item"])
         embarque_col = find_col(df_c, ["Embarque"])
         status_col = find_col(df_c, ["Status"])
+        colecao_col_c = find_col(df_c, ["Coleção", "Colecao"])
+        motivo_col_c = find_col(df_c, ["Motivo"])
 
         df_c["Loja"] = [
             map_loja_from_cnpj_or_pv(
@@ -370,7 +392,7 @@ def build_datasets():
             if status_col else ""
         )
         df_c["Artigo_clean"] = (
-            df_c[artigo_col].astype(str).str.strip()
+            df_c[artigo_col].fillna("").astype(str).str.strip()
             if artigo_col else ""
         )
         df_c["Item_clean"] = (
@@ -442,12 +464,57 @@ def build_datasets():
                 .sum()
                 .rename(columns={"Produto_cod": "Produto", "Pecas_num": "Pendente"})
             )
+
+        # Indicador 8: Peças canceladas da coleção atual por Motivo, Produto (4 chars de Artigo), Artigo e Loja (via Cnpj)
+        if cnpj_col and colecao_col_c and colecoes_atuais_norm:
+            df_c_canc = df_c.copy()
+            df_c_canc["Loja_Canc"] = df_c_canc[cnpj_col].apply(
+                lambda v: map_loja_from_cnpj_or_pv(cnpj_val=v, pv_val=None)
+            )
+            df_c_canc["Colecao_norm"] = df_c_canc[colecao_col_c].apply(_norm_str)
+            df_c_canc["Status_norm"] = (
+                df_c_canc[status_col].apply(_norm_str) if status_col else ""
+            )
+            df_c_canc["Motivo_clean"] = (
+                df_c_canc[motivo_col_c].fillna("Sem Motivo").astype(str).str.strip()
+                if motivo_col_c else "Sem Motivo"
+            )
+            df_c_canc["Motivo_clean"] = df_c_canc["Motivo_clean"].replace("", "Sem Motivo")
+            df_c_canc["Artigo_ind8"] = df_c_canc["Artigo_clean"].replace("", "Sem Artigo")
+            df_c_canc["Produto_ind8"] = df_c_canc["Artigo_clean"].str.slice(0, 4).replace("", "Sem Produto")
+
+            mask_canc = (
+                df_c_canc["Loja_Canc"].notna()
+                & df_c_canc["Colecao_norm"].isin(colecoes_atuais_norm)
+                & df_c_canc["Status_norm"].str.contains("cancel", na=False)
+            )
+            ind8 = (
+                df_c_canc[mask_canc]
+                .groupby(["Loja_Canc", "Produto_ind8", "Artigo_ind8", "Motivo_clean"], as_index=False)["Pecas_num"]
+                .sum()
+                .rename(columns={
+                    "Loja_Canc": "Loja",
+                    "Produto_ind8": "Produto",
+                    "Artigo_ind8": "Artigo",
+                    "Motivo_clean": "Motivo",
+                    "Pecas_num": "Pecas_Canceladas",
+                })
+            )
+            produtos_ind8 = sorted([p for p in ind8["Produto"].unique().tolist() if p])
+            artigos_ind8 = sorted([a for a in ind8["Artigo"].unique().tolist() if a])
+        else:
+            ind8 = pd.DataFrame(columns=["Loja", "Produto", "Artigo", "Motivo", "Pecas_Canceladas"])
+            produtos_ind8 = []
+            artigos_ind8 = []
     else:
         ind1 = pd.DataFrame(columns=["Loja", "Artigo", "Pecas_Atrasadas"])
         ind2 = pd.DataFrame(columns=["Loja", "Chave_Crono", "Embarque_MMYYQ", "Pecas_Atrasadas"])
         ind6 = pd.DataFrame(columns=["Loja", "Produto", "Item", "Chave_Mes", "Embarque_MMYY", "Pecas_Aguardando"])
         ind5_pendente = pd.DataFrame(columns=["Loja", "Produto", "Pendente"])
+        ind8 = pd.DataFrame(columns=["Loja", "Produto", "Artigo", "Motivo", "Pecas_Canceladas"])
         produtos_ind6 = []
+        produtos_ind8 = []
+        artigos_ind8 = []
 
     del df_c
     gc.collect()
@@ -688,6 +755,8 @@ def build_datasets():
         "ind5_pendente": ind5_pendente.to_dict(orient="records"),
         "ind6": ind6.to_dict(orient="records"),
         "ind7_base": ind7_base.to_dict(orient="records"),
+        "ind8": ind8.to_dict(orient="records"),
+        "colecao_atual": colecao_atual_label,
         "filtros": {
             "lojas": ["Todas"] + LOJAS_ORDEM,
             "colecoes": ["Todas"] + colecoes_sv,
@@ -700,6 +769,8 @@ def build_datasets():
             "produtos_ind6": ["Todos"] + produtos_ind6,
             "atrasado_ind6": ["Sim", "Não"],
             "produtos_ind7": ["Todos"] + produtos_ind7,
+            "produtos_ind8": ["Todos"] + produtos_ind8,
+            "artigos_ind8": ["Todos"] + artigos_ind8,
         },
         "ref_date": ref_date.strftime("%d/%m/%Y"),
     }
@@ -807,6 +878,9 @@ def api_dados():
     i7_ano = request.args.get("i7_ano", "Todos")
     i7_mes = request.args.get("i7_mes", "Todos")
     i7_metrica = request.args.get("i7_metrica", "pecas")
+
+    i8_produtos = _get_multi_arg("i8_produto", "Todos")
+    i8_artigos = _get_multi_arg("i8_artigo", "Todos")
 
     # Indicador 1
     r1 = [x for x in DATA_CACHE["ind1"] if loja == "Todas" or x["Loja"] == loja]
@@ -1013,6 +1087,22 @@ def api_dados():
 
     res7.sort(key=lambda item: item["Valor_filtrado"], reverse=True)
 
+    # Indicador 8: Cancelamentos de Pedidos da coleção atual por Motivo (com filtros de Produto e Artigo)
+    r8 = [
+        x for x in DATA_CACHE["ind8"]
+        if (loja == "Todas" or x["Loja"] == loja)
+        and (not i8_produtos or x["Produto"] in i8_produtos)
+        and (not i8_artigos or x["Artigo"] in i8_artigos)
+    ]
+    agg8 = {}
+    for x in r8:
+        agg8[x["Motivo"]] = agg8.get(x["Motivo"], 0.0) + x["Pecas_Canceladas"]
+    res8 = [
+        {"Motivo": k, "Pecas_Canceladas": round(v, 2)}
+        for k, v in sorted(agg8.items(), key=lambda item: item[1], reverse=True)
+        if v > 0
+    ]
+
     totais = {
         "ind1": round(sum(item["Pecas_Atrasadas"] for item in res1), 2),
         "ind2": round(sum(item["Pecas_Atrasadas"] for item in res2), 2),
@@ -1022,6 +1112,7 @@ def api_dados():
         "ind6": round(sum(item["Pecas_Aguardando"] for item in res6), 2),
         "ind7_sss": round(sum(item["Valor_sss"] for item in res7), 2),
         "ind7_filtrado": round(sum(item["Valor_filtrado"] for item in res7), 2),
+        "ind8": round(sum(item["Pecas_Canceladas"] for item in res8), 2),
     }
 
     return jsonify({
@@ -1032,6 +1123,8 @@ def api_dados():
         "ind5": res5,
         "ind6": res6,
         "ind7": res7,
+        "ind8": res8,
+        "colecao_atual": DATA_CACHE.get("colecao_atual", ""),
         "totais": totais,
     })
 
