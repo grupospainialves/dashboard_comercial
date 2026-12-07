@@ -411,16 +411,47 @@
         </table>
       </div>
     </section>
+
+    <!-- INDICADOR 8: CANCELAMENTOS DE PEDIDOS -->
+    <section class="card">
+      <div class="card-header">
+        <h2 id="titulo-ind8">8. Cancelamentos de Pedidos: 0</h2>
+        <span class="badge-alerta">Cancelamentos</span>
+      </div>
+      <div class="filters-inline">
+        <label>Produto:
+          <select id="i8-produto" multiple data-all-label="Todos">
+            {% for p in filtros.produtos_ind8 %}
+              <option value="{{ p }}">{{ p }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Artigo:
+          <select id="i8-artigo" multiple data-all-label="Todos">
+            {% for a in filtros.artigos_ind8 %}
+              <option value="{{ a }}">{{ a }}</option>
+            {% endfor %}
+          </select>
+        </label>
+      </div>
+      <div class="storytelling">
+        <strong>Análise e Plano de Ação:</strong> Dados de caráter informativo. Cancelamentos com os motivos "Reatividade Parcial" ou "Reatividade Total" foram realizados a pedido da Patricia ou da Glaucia durante o showroom da coleção, para ajustes. Já os cancelamentos com motivo "Estratégia de Negócios" foram definidos pela companhia — para esclarecimentos adicionais, procure a Clarissa.
+      </div>
+      <div class="chart-box">
+        <canvas id="chart-ind8"></canvas>
+      </div>
+    </section>
   </main>
 
   <script>
     const LOJA_PERMITIDA = "{{ loja_permitida or '' }}";
     let metricaInd5 = "pecas";
     let metricaInd7 = "pecas";
-    let chart2 = null, chart3 = null, chart4 = null;
+    let chart2 = null, chart3 = null, chart4 = null, chart8 = null;
     let ultimoDados = {
-      ind1: [], ind2: [], ind3: [], ind4: [], ind5: [], ind6: [], ind7: [],
-      totais: { ind1: 0, ind2: 0, ind3: 0, ind4: 0, ind5: 0, ind6: 0, ind7_sss: 0, ind7_filtrado: 0 }
+      ind1: [], ind2: [], ind3: [], ind4: [], ind5: [], ind6: [], ind7: [], ind8: [],
+      colecao_atual: "",
+      totais: { ind1: 0, ind2: 0, ind3: 0, ind4: 0, ind5: 0, ind6: 0, ind7_sss: 0, ind7_filtrado: 0, ind8: 0 }
     };
 
     const multiSelectApis = {};
@@ -729,6 +760,9 @@
       appendMultiParam(params, "i7_mes", getMultiValues("i7-mes"));
       params.append("i7_metrica", metricaInd7);
 
+      appendMultiParam(params, "i8_produto", getMultiValues("i8-produto"));
+      appendMultiParam(params, "i8_artigo", getMultiValues("i8-artigo"));
+
       const resp = await fetch(`/api/dados?${params.toString()}`);
       const dados = await resp.json();
       ultimoDados = dados;
@@ -754,6 +788,10 @@
         `6. Peças Aguardando Faturamento por Produto e Embarque: ${fmtNum(totais.ind6)}`;
       document.getElementById("titulo-ind7").textContent =
         `7. SSS — Período Filtrado: ${fmtNum(totalFil7, isValor7)} vs. SSS: ${fmtNum(totalSss7, isValor7)} (${fmtPct(varTotal7)})`;
+
+      const sufixoCol8 = dados.colecao_atual ? ` (${dados.colecao_atual})` : "";
+      document.getElementById("titulo-ind8").textContent =
+        `8. Cancelamentos de Pedidos${sufixoCol8}: ${fmtNum(totais.ind8)}`;
 
       // Indicador 1
       const tb1 = document.querySelector("#tbl-ind1 tbody");
@@ -849,6 +887,17 @@
             `;
           }).join("")
         : `<tr><td colspan="4">Nenhum dado de vendas encontrado para os filtros selecionados.</td></tr>`;
+
+      // Indicador 8: Cancelamentos de Pedidos por Motivo (com rótulo de dados)
+      chart8 = renderBarChart(
+        document.getElementById("chart-ind8").getContext("2d"),
+        chart8,
+        (dados.ind8 || []).map(r => r.Motivo),
+        (dados.ind8 || []).map(r => r.Pecas_Canceladas),
+        "Peças Canceladas",
+        false,
+        true
+      );
     }
 
     function ensureSpace(doc, y, neededHeight = 35) {
@@ -907,6 +956,8 @@
       const i7Grupo = getMultiSummary("i7-grupo");
       const i7Ano = getMultiSummary("i7-ano");
       const i7Mes = getMultiSummary("i7-mes");
+      const i8Produto = getMultiSummary("i8-produto");
+      const i8Artigo = getMultiSummary("i8-artigo");
       const isValor5 = metricaInd5 === "valor";
       const isValor7 = metricaInd7 === "valor";
       const metricaTexto5 = isValor5 ? "Venda - Valor Líquido" : "Peças – Líquido";
@@ -942,7 +993,8 @@
         `Indicador 4 (Sem venda): Col com = ${i4Col} | Coleção = ${i4Colecao}`,
         `Indicador 5 (Ranking): Ano = ${i5Ano} | Mês = ${i5Mes} | Grupo = ${i5Grupo} | Gênero = ${i5Genero} | Negócio = ${i5Negocio} | Métrica = ${metricaTexto5}`,
         `Indicador 6 (Faturamento): Produto = ${i6Produto} | Atrasado = ${i6Atrasado}`,
-        `Indicador 7 (SSS): Produto = ${i7Produto} | Negócio = ${i7Negocio} | Grupo = ${i7Grupo} | Ano = ${i7Ano} | Mês = ${i7Mes} | Métrica = ${metricaTexto7}`
+        `Indicador 7 (SSS): Produto = ${i7Produto} | Negócio = ${i7Negocio} | Grupo = ${i7Grupo} | Ano = ${i7Ano} | Mês = ${i7Mes} | Métrica = ${metricaTexto7}`,
+        `Indicador 8 (Cancelamentos): Produto = ${i8Produto} | Artigo = ${i8Artigo}`
       ];
       linhasFiltro.forEach(txt => {
         doc.text(txt, 14, y);
@@ -1073,6 +1125,16 @@
         },
         margin: { left: 14, right: 14 }
       });
+      y = doc.lastAutoTable.finalY + 8;
+
+      // 8. Cancelamentos de Pedidos
+      const sufixoCol8Pdf = ultimoDados.colecao_atual ? ` (${ultimoDados.colecao_atual})` : "";
+      y = addSectionTitle(
+        doc,
+        `8. Cancelamentos de Pedidos${sufixoCol8Pdf} (Produto: ${i8Produto} | Artigo: ${i8Artigo}): ${fmtNum(totaisPdf.ind8)}`,
+        y
+      );
+      y = addChartImage(doc, "chart-ind8", y, 56);
 
       const slugLoja = String(loja).toLowerCase().replace(/[^a-z0-9]+/g, "_");
       doc.save(`dash_comercial_${slugLoja}.pdf`);
