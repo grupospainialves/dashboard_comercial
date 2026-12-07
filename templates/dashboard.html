@@ -322,6 +322,13 @@
             {% endfor %}
           </select>
         </label>
+        <label>Atrasado:
+          <select id="i6-atrasado" multiple data-all-label="Todos">
+            {% for opt in filtros.atrasado_ind6 %}
+              <option value="{{ opt }}">{{ opt }}</option>
+            {% endfor %}
+          </select>
+        </label>
       </div>
       <div class="storytelling">
         <strong>Análise e Plano de Ação:</strong> Consolida peças com status Pendente ou Suspensa (inclusive atrasadas) agrupadas por produto e por mês/ano de <em>Embarque</em>. Verifique se a loja está precisando urgente de algum desses produtos (“perdendo venda” por falta dele). Se a urgência for real, solicite antecipação de faturamento à diretoria — sempre avaliando antes, pois antecipar faturamento impacta o fluxo de caixa.
@@ -713,6 +720,7 @@
       params.append("i5_metrica", metricaInd5);
 
       appendMultiParam(params, "i6_produto", getMultiValues("i6-produto"));
+      appendMultiParam(params, "i6_atrasado", getMultiValues("i6-atrasado"));
 
       appendMultiParam(params, "i7_produto", getMultiValues("i7-produto"));
       appendMultiParam(params, "i7_negocio", getMultiValues("i7-negocio"));
@@ -893,6 +901,7 @@
       const i5Genero = getMultiSummary("i5-genero");
       const i5Negocio = getMultiSummary("i5-negocio");
       const i6Produto = getMultiSummary("i6-produto");
+      const i6Atrasado = getMultiSummary("i6-atrasado");
       const i7Produto = getMultiSummary("i7-produto");
       const i7Negocio = getMultiSummary("i7-negocio");
       const i7Grupo = getMultiSummary("i7-grupo");
@@ -932,7 +941,7 @@
         `Indicador 3 (>45 dias): Col com = ${i3Col} | Coleção = ${i3Colecao}`,
         `Indicador 4 (Sem venda): Col com = ${i4Col} | Coleção = ${i4Colecao}`,
         `Indicador 5 (Ranking): Ano = ${i5Ano} | Mês = ${i5Mes} | Grupo = ${i5Grupo} | Gênero = ${i5Genero} | Negócio = ${i5Negocio} | Métrica = ${metricaTexto5}`,
-        `Indicador 6 (Faturamento): Produto = ${i6Produto}`,
+        `Indicador 6 (Faturamento): Produto = ${i6Produto} | Atrasado = ${i6Atrasado}`,
         `Indicador 7 (SSS): Produto = ${i7Produto} | Negócio = ${i7Negocio} | Grupo = ${i7Grupo} | Ano = ${i7Ano} | Mês = ${i7Mes} | Métrica = ${metricaTexto7}`
       ];
       linhasFiltro.forEach(txt => {
@@ -1000,7 +1009,11 @@
       y = doc.lastAutoTable.finalY + 8;
 
       // 6. Peças Aguardando Faturamento por Produto, Item e Embarque
-      y = addSectionTitle(doc, `6. Peças Aguardando Faturamento por Produto e Embarque (Produto: ${i6Produto}): ${fmtNum(totaisPdf.ind6)}`, y);
+      y = addSectionTitle(
+        doc,
+        `6. Peças Aguardando Faturamento por Produto e Embarque (Produto: ${i6Produto} | Atrasado: ${i6Atrasado}): ${fmtNum(totaisPdf.ind6)}`,
+        y
+      );
       doc.autoTable({
         startY: y,
         head: [["Produto", "Item", "Embarque", "Peças Aguardando"]],
