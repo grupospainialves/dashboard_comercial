@@ -323,6 +323,7 @@ tbody tr.row-alerta {
   font-size: 0.85rem;
   text-align: center;
 }
+
 .var-positiva {
   background-color: #dcfce7;
   color: #15803d;
@@ -334,7 +335,36 @@ tbody tr.row-alerta {
   color: #b91c1c;
   font-weight: 700;
 }
+
 #tbl-ind7 th,
 #tbl-ind7 td {
   text-align: center;
+}
+
+#tbl-ind9 th.num-col,
+#tbl-ind9 td.num-col {
+  text-align: center;
+}
+
+.thumb-produto {
+  max-width: 72px;
+  max-height: 72px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  padding: 2px;
+  display: block;
+}
+
+.sem-foto {
+  font-size: 0.78rem;
+  color: #64748b;
+}
+
+.preco-remarcado {
+  color: #15803d;
+  font-weight: 700;
 }
