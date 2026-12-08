@@ -1,3 +1,4 @@
+import base64
 import gc
 import io
 import os
@@ -88,6 +89,7 @@ MES_NOME_TO_NUM = {
 }
 
 _USERS_CACHE = {"data": {}, "expires_at": 0.0}
+_IMAGE_B64_CACHE = {}
 
 
 def get_ref_date() -> date:
@@ -162,6 +164,33 @@ def map_loja_from_cnpj_or_pv(cnpj_val=None, pv_val=None) -> str | None:
         if low in COMPANHIA_TO_LOJA:
             return COMPANHIA_TO_LOJA[low]
     return None
+
+
+def resolver_loja_oficial(val) -> str | None:
+    """Normaliza o nome da loja (ou CNPJ/PV) para o padrão oficial em LOJAS_ORDEM."""
+    if val is None or pd.isna(val):
+        return None
+    s = str(val).strip()
+    if not s:
+        return None
+    for loja in LOJAS_ORDEM:
+        if _norm_str(loja) == _norm_str(s):
+            return loja
+    mapeada = map_loja_from_cnpj_or_pv(cnpj_val=s, pv_val=s)
+    if mapeada:
+        return mapeada
+    s_norm = _norm_str(s)
+    if "14" in s_norm and "julho" in s_norm:
+        return "14 Julho"
+    if "cg" in s_norm or "campo grande" in s_norm:
+        return "Shop CG"
+    if "avenida" in s_norm or "dourados" in s_norm:
+        return "Avenida"
+    if "ns" in s_norm or "norte sul" in s_norm:
+        return "NS"
+    if "weimar" in s_norm:
+        return "Weimar"
+    return s
 
 
 def resolver_loja_usuario(username: str | None) -> str | None:
@@ -273,6 +302,97 @@ def _format_periodo_label(anos_set: set[int], meses_nums: list[int], mes_labels_
     return f"{mes_txt}/{ano_txt}"
 
 
+def _parse_date_obj(val) -> date | None:
+    if val is None or pd.isna(val):
+        return None
+    if isinstance(val, datetime):
+        return val.date()
+    if isinstance(val, date):
+        return val
+    if isinstance(val, pd.Timestamp):
+        return val.date() if pd.notna(val) else None
+    s = str(val).strip()
+    if not s:
+        return None
+    parsed = pd.to_datetime(s, errors="coerce", dayfirst=True)
+    if pd.notna(parsed):
+        return parsed.date()
+    return None
+
+
+def _format_data_br(val) -> str:
+    d = _parse_date_obj(val)
+    if d is not None:
+        return d.strftime("%d/%m/%Y")
+    if val is None or pd.isna(val):
+        return ""
+    return str(val).strip()
+
+
+def _parse_float_or_none(val) -> float | None:
+    if val is None or pd.isna(val):
+        return None
+    if isinstance(val, (int, float)):
+        return float(val)
+    s = str(val).strip().replace("R$", "").replace(" ", "")
+    if not s:
+        return None
+    if "," in s and "." in s:
+        s = s.replace(".", "").replace(",", ".")
+    elif "," in s:
+        s = s.replace(",", ".")
+    num = pd.to_numeric(s, errors="coerce")
+    return float(num) if pd.notna(num) else None
+
+
+def get_product_image_data_uri(artigo_cor: str, data_dir: str) -> str:
+    """
+    Busca <Artigo/cor>.png dentro da pasta data e retorna URI base64.
+    Retorna string vazia se não encontrar.
+    """
+    cod = str(artigo_cor or "").strip()
+    if not cod:
+        return ""
+
+    cache_key = cod.upper()
+    if cache_key in _IMAGE_B64_CACHE:
+        return _IMAGE_B64_CACHE[cache_key]
+
+    candidatos = [
+        os.path.join(data_dir, f"{cod}.png"),
+        os.path.join(data_dir, f"{cod.upper()}.png"),
+        os.path.join(data_dir, f"{cod.lower()}.png"),
+    ]
+
+    found_path = None
+    for p in candidatos:
+        if os.path.isfile(p):
+            found_path = p
+            break
+
+    if not found_path and os.path.isdir(data_dir):
+        target_name = f"{_norm_str(cod)}.png"
+        try:
+            for fname in os.listdir(data_dir):
+                if fname.lower().endswith(".png") and _norm_str(fname) == target_name:
+                    found_path = os.path.join(data_dir, fname)
+                    break
+        except OSError:
+            pass
+
+    uri = ""
+    if found_path:
+        try:
+            with open(found_path, "rb") as f:
+                b64 = base64.b64encode(f.read()).decode("ascii")
+            uri = f"data:image/png;base64,{b64}"
+        except Exception as e:
+            print(f"[AVISO] Falha ao ler imagem {found_path}: {e}")
+
+    _IMAGE_B64_CACHE[cache_key] = uri
+    return uri
+
+
 def get_valid_users(force_reload: bool = False) -> dict[str, str]:
     now = time.time()
     if not force_reload and _USERS_CACHE["data"] and now < _USERS_CACHE["expires_at"]:
@@ -340,6 +460,27 @@ def build_datasets():
     path_vendas = os.path.join(base_dir, "Tab_vendas.xlsx")
     path_estoque = os.path.join(base_dir, "Estoque.xlsx")
     path_colecao_atual = os.path.join(base_dir, "Colecao_atual.xlsx")
+    path_escuta = os.path.join(base_dir, "Escuta_de_campo_produtos.xlsx")
+    path_dados_ate = os.path.join(base_dir, "Dados_até.xlsx")
+
+    # --- Data de atualização (Dados_até.xlsx -> coluna Data) ---
+    dados_ate_str = ref_date.strftime("%d/%m/%Y")
+    df_dados_ate = load_excel_safe(path_dados_ate)
+    if not df_dados_ate.empty:
+        col_data_ate = find_col(df_dados_ate, ["Data", "Dados até", "Dados ate"])
+        if col_data_ate:
+            datas_validas = [_parse_date_obj(v) for v in df_dados_ate[col_data_ate].tolist()]
+            datas_validas = [d for d in datas_validas if d is not None]
+            if datas_validas:
+                dados_ate_str = max(datas_validas).strftime("%d/%m/%Y")
+            else:
+                for v in df_dados_ate[col_data_ate].dropna().tolist():
+                    txt = str(v).strip()
+                    if txt:
+                        dados_ate_str = txt
+                        break
+    del df_dados_ate
+    gc.collect()
 
     # --- Coleção Atual (Indicador 8) ---
     df_col_atual = load_excel_safe(path_colecao_atual)
@@ -360,7 +501,7 @@ def build_datasets():
     del df_col_atual
     gc.collect()
 
-    # --- 1. Relatorio_Consolidado_Geral.xlsx (Indicadores 1, 2, 6, Pendente Ind 5 e Cancelamentos Ind 8) ---
+    # --- 1. Relatorio_Consolidado_Geral.xlsx ---
     df_c = load_excel_safe(path_consolidado)
 
     if not df_c.empty:
@@ -417,7 +558,6 @@ def build_datasets():
             & (df_c["Chave_Crono"] < ref_chave_crono)
         )
 
-        # Indicador 1: Atrasados por Artigo (A-Z)
         ind1 = (
             df_c[mask_atrasado]
             .groupby(["Loja", "Artigo_clean"], as_index=False)["Pecas_num"]
@@ -426,7 +566,6 @@ def build_datasets():
             .sort_values(["Loja", "Artigo"], ascending=[True, True])
         )
 
-        # Indicador 2: Soma das peças com embarques atrasados agrupadas com quinzena (não alterar)
         ind2 = (
             df_c[mask_atrasado & df_c["Embarque_MMYYQ"].notna()]
             .groupby(["Loja", "Chave_Crono", "Embarque_MMYYQ"], as_index=False)["Pecas_num"]
@@ -435,7 +574,6 @@ def build_datasets():
             .sort_values(["Loja", "Chave_Crono"], ascending=[True, True])
         )
 
-        # Indicador 6: Aguardando faturamento (Pendente ou Suspensa) por Produto, Item e MMYY
         ind6 = (
             df_c[mask_pend_susp & df_c["Embarque_MMYY"].notna() & df_c["Chave_Mes"].notna()]
             .groupby(["Loja", "Produto_cod", "Item_clean", "Chave_Mes", "Embarque_MMYY"], as_index=False)["Pecas_num"]
@@ -445,7 +583,6 @@ def build_datasets():
         )
         produtos_ind6 = sorted([p for p in ind6["Produto"].unique().tolist() if p])
 
-        # Pendente para Indicador 5: Status "Pendente" ou "Suspensa" por Loja e Produto (4 primeiros chars de Artigo)
         if cnpj_col:
             df_c_pend = df_c[mask_pend_susp].copy()
             df_c_pend["Loja_Cnpj"] = df_c_pend[cnpj_col].apply(
@@ -465,7 +602,6 @@ def build_datasets():
                 .rename(columns={"Produto_cod": "Produto", "Pecas_num": "Pendente"})
             )
 
-        # Indicador 8: Peças canceladas da coleção atual por Motivo, Produto (4 chars de Artigo), Artigo e Loja (via Cnpj)
         if cnpj_col and colecao_col_c and colecoes_atuais_norm:
             df_c_canc = df_c.copy()
             df_c_canc["Loja_Canc"] = df_c_canc[cnpj_col].apply(
@@ -519,29 +655,40 @@ def build_datasets():
     del df_c
     gc.collect()
 
-    # --- 2. Estoque.xlsx (Estoque Físico e Estoque em Trânsito para Indicador 5) ---
+    # --- 2. Estoque.xlsx (Indicador 5 e Estoque Total por Loja + Artigo/cor para Indicador 9) ---
     df_est = load_excel_safe(path_estoque)
+    estoque_total_map = {}
 
     if not df_est.empty:
+        loja_col_e = find_col(df_est, ["Loja"])
         pv_col_e = find_col(df_est, ["Ponto Venda Cód", "Ponto Venda Cod"])
         cnpj_col_e = find_col(df_est, ["Cnpj", "CNPJ"])
-        artigo_col_e = find_col(df_est, ["Artigo"])
+        artigo_cor_col_e = find_col(df_est, ["Artigo/cor", "Artigo/Cor", "Artigo"])
         est_fis_col = find_col(df_est, ["Estoque Físico", "Estoque Fisico"])
         est_tra_col = find_col(df_est, ["Estoque em Trânsito", "Estoque em Transito"])
+        est_tot_col = find_col(df_est, ["Estoque Total", "Estoque total"])
 
-        df_est["Loja"] = [
-            map_loja_from_cnpj_or_pv(
-                cnpj_val=df_est[cnpj_col_e].iloc[i] if cnpj_col_e else None,
-                pv_val=df_est[pv_col_e].iloc[i] if pv_col_e else None,
-            )
-            for i in range(len(df_est))
-        ]
+        lojas_e = []
+        for i in range(len(df_est)):
+            lj = None
+            if loja_col_e:
+                lj = resolver_loja_oficial(df_est[loja_col_e].iloc[i])
+            if not lj:
+                lj = map_loja_from_cnpj_or_pv(
+                    cnpj_val=df_est[cnpj_col_e].iloc[i] if cnpj_col_e else None,
+                    pv_val=df_est[pv_col_e].iloc[i] if pv_col_e else None,
+                )
+            lojas_e.append(lj)
+
+        df_est["Loja"] = lojas_e
         df_est = df_est[df_est["Loja"].notna()].copy()
 
-        df_est["Produto"] = (
-            df_est[artigo_col_e].astype(str).str.strip().str.slice(0, 4)
-            if artigo_col_e else ""
+        artigo_raw_e = (
+            df_est[artigo_cor_col_e].fillna("").astype(str).str.strip()
+            if artigo_cor_col_e else pd.Series([""] * len(df_est), index=df_est.index)
         )
+        df_est["Artigo_cor_clean"] = artigo_raw_e
+        df_est["Produto"] = artigo_raw_e.str.slice(0, 4)
         df_est["Estoque_Fisico"] = (
             pd.to_numeric(df_est[est_fis_col], errors="coerce").fillna(0.0)
             if est_fis_col else 0.0
@@ -555,13 +702,24 @@ def build_datasets():
             df_est.groupby(["Loja", "Produto"], as_index=False)[["Estoque_Fisico", "Estoque_Transito"]]
             .sum()
         )
+
+        if est_tot_col:
+            df_est["Estoque_Total_num"] = pd.to_numeric(df_est[est_tot_col], errors="coerce").fillna(0.0)
+            agg_est_tot = (
+                df_est[df_est["Artigo_cor_clean"] != ""]
+                .groupby(["Loja", "Artigo_cor_clean"], as_index=False)["Estoque_Total_num"]
+                .sum()
+            )
+            for _, r_e in agg_est_tot.iterrows():
+                k = (_norm_str(r_e["Loja"]), _norm_str(r_e["Artigo_cor_clean"]))
+                estoque_total_map[k] = float(r_e["Estoque_Total_num"])
     else:
         ind5_estoque = pd.DataFrame(columns=["Loja", "Produto", "Estoque_Fisico", "Estoque_Transito"])
 
     del df_est
     gc.collect()
 
-    # --- 3. Relatorio_Final_Sem_Vendas.xlsx (Indicadores 3 e 4) ---
+    # --- 3. Relatorio_Final_Sem_Vendas.xlsx ---
     df_sv = load_excel_safe(path_sem_vendas)
 
     if not df_sv.empty:
@@ -574,7 +732,7 @@ def build_datasets():
         colecao_col_sv = find_col(df_sv, ["Coleção", "Colecao"])
         estoque_col_sv = find_col(df_sv, ["Estoque Físico", "Estoque Fisico"])
 
-        df_sv["Loja"] = df_sv[loja_col_sv].astype(str).str.strip() if loja_col_sv else ""
+        df_sv["Loja"] = df_sv[loja_col_sv].apply(resolver_loja_oficial) if loja_col_sv else ""
         df_sv = df_sv[df_sv["Loja"].isin(LOJAS_ORDEM)].copy()
 
         df_sv["Estoque_num"] = (
@@ -606,7 +764,6 @@ def build_datasets():
             if data_uv_col_sv else ""
         )
 
-        # Indicador 3: > 45 dias sem venda (desconsidera 999)
         mask_ind3 = (
             df_sv["Dias_num"].notna()
             & (df_sv["Dias_num"] != 999)
@@ -619,7 +776,6 @@ def build_datasets():
             .rename(columns={"Estoque_num": "Estoque_Sem_Venda_45d"})
         )
 
-        # Indicador 4: Data da última venda == "Sem venda"
         mask_ind4 = df_sv["Data_ult_venda"] == "sem venda"
         ind4 = (
             df_sv[mask_ind4]
@@ -639,13 +795,14 @@ def build_datasets():
     del df_sv
     gc.collect()
 
-    # --- 4. Tab_vendas.xlsx (Indicadores 5 e 7 - SSS) ---
+    # --- 4. Tab_vendas.xlsx ---
     df_v = load_excel_safe(path_vendas)
+    vendas_por_chave_data = {}  # (loja_norm, prod_cor_norm) -> list[(date_primeiro_dia_mes, pecas_liq)]
 
     if not df_v.empty:
         pv_col_v = find_col(df_v, ["Ponto Venda Cód", "Ponto Venda Cod"])
         cnpj_col_v = find_col(df_v, ["Cnpj", "CNPJ"])
-        prod_cor_col = find_col(df_v, ["Produto/Cor"])
+        prod_cor_col = find_col(df_v, ["Produto/Cor", "Produto/cor"])
         grupo_col_v = find_col(df_v, ["Grupo"])
         genero_col_v = find_col(df_v, ["Gênero", "Genero"])
         negocio_col_v = find_col(df_v, ["Negócio", "Negocio"])
@@ -664,10 +821,12 @@ def build_datasets():
         ]
         df_v = df_v[df_v["Loja"].notna()].copy()
 
-        df_v["Produto_cod"] = (
-            df_v[prod_cor_col].astype(str).str.strip().str.slice(0, 4)
-            if prod_cor_col else ""
+        prod_cor_raw = (
+            df_v[prod_cor_col].fillna("").astype(str).str.strip()
+            if prod_cor_col else pd.Series([""] * len(df_v), index=df_v.index)
         )
+        df_v["Prod_cor_clean"] = prod_cor_raw
+        df_v["Produto_cod"] = prod_cor_raw.str.slice(0, 4)
         df_v["Descricao_produto"] = (
             df_v[desc_col_v].fillna("Sem Descrição").astype(str).str.strip()
             if desc_col_v else "Sem Descrição"
@@ -684,14 +843,8 @@ def build_datasets():
             df_v[negocio_col_v].fillna("Sem Negócio").astype(str).str.strip()
             if negocio_col_v else "Sem Negócio"
         )
-        df_v["Ano"] = (
-            df_v[ano_col_v].apply(_clean_int_or_str)
-            if ano_col_v else ""
-        )
-        df_v["Mes"] = (
-            df_v[mes_col_v].apply(_clean_int_or_str)
-            if mes_col_v else ""
-        )
+        df_v["Ano"] = df_v[ano_col_v].apply(_clean_int_or_str) if ano_col_v else ""
+        df_v["Mes"] = df_v[mes_col_v].apply(_clean_int_or_str) if mes_col_v else ""
         df_v["Ano_num"] = df_v["Ano"].apply(_parse_ano_int)
         df_v["Mes_num"] = df_v["Mes"].apply(_parse_mes_num)
 
@@ -703,6 +856,28 @@ def build_datasets():
             pd.to_numeric(df_v[valor_liq_col], errors="coerce").fillna(0.0)
             if valor_liq_col else 0.0
         )
+
+        # Agrega vendas mensais (primeiro dia de cada mês: 01/MM/AAAA) para cálculo pós-escuta no Indicador 9
+        df_v_valid_dt = df_v[
+            df_v["Ano_num"].notna()
+            & df_v["Mes_num"].notna()
+            & (df_v["Prod_cor_clean"] != "")
+        ].copy()
+        if not df_v_valid_dt.empty:
+            df_v_valid_dt["Data_Ref_Mes"] = [
+                date(int(a), int(m), 1)
+                for a, m in zip(df_v_valid_dt["Ano_num"], df_v_valid_dt["Mes_num"])
+            ]
+            agg_v9 = (
+                df_v_valid_dt.groupby(["Loja", "Prod_cor_clean", "Data_Ref_Mes"], as_index=False)["Pecas_liq"]
+                .sum()
+            )
+            for _, rv9 in agg_v9.iterrows():
+                chave9 = (_norm_str(rv9["Loja"]), _norm_str(rv9["Prod_cor_clean"]))
+                vendas_por_chave_data.setdefault(chave9, []).append(
+                    (rv9["Data_Ref_Mes"], float(rv9["Pecas_liq"]))
+                )
+        del df_v_valid_dt
 
         ind5 = (
             df_v.groupby(
@@ -745,6 +920,114 @@ def build_datasets():
     del df_v
     gc.collect()
 
+    # --- 5. Escuta_de_campo_produtos.xlsx (Indicador 9) ---
+    df_esc = load_excel_safe(path_escuta)
+    ind9_records = []
+    artigos_ind9 = []
+    datas_ind9 = []
+
+    if not df_esc.empty:
+        col_loja_9 = find_col(df_esc, ["Loja"])
+        col_data_9 = find_col(df_esc, ["Data"])
+        col_art_9 = find_col(df_esc, ["Artigo/cor", "Artigo/Cor", "Artigo"])
+        col_pq_9 = find_col(df_esc, [
+            "Porque não vendeu", "Porque nao vendeu",
+            "Porque não vende", "Porque nao vende", "Por que não vende",
+            "Descricao: porque nao vende", "Descrição: porque não vende"
+        ])
+        col_infos_9 = find_col(df_esc, [
+            "Dados adicionais", "Dados adicionais (coluna Infos)", "Infos"
+        ])
+        col_p_orig_9 = find_col(df_esc, ["Preço original", "Preco original"])
+        col_p_rem_9 = find_col(df_esc, ["Preço remarcado", "Preco remarcado"])
+        col_acao_9 = find_col(df_esc, [
+            "Sugestão de plano de ação da IA", "Sugestao de plano de acao da IA",
+            "Sugestão de plano de ação", "Sugestao de plano de acao",
+            "Plano de ação", "Plano de acao"
+        ])
+
+        for _, r9 in df_esc.iterrows():
+            loja_9 = resolver_loja_oficial(r9[col_loja_9]) if col_loja_9 else ""
+            if not loja_9 or loja_9 not in LOJAS_ORDEM:
+                continue
+
+            artigo_9 = str(r9[col_art_9]).strip() if col_art_9 and pd.notna(r9[col_art_9]) else ""
+            if not artigo_9:
+                continue
+
+            dt_escuta_9 = _parse_date_obj(r9[col_data_9]) if col_data_9 else None
+            data_9 = _format_data_br(r9[col_data_9]) if col_data_9 else ""
+
+            porque_9 = (
+                str(r9[col_pq_9]).strip()
+                if col_pq_9 and pd.notna(r9[col_pq_9]) and str(r9[col_pq_9]).strip()
+                else "Sem resposta registrada na pesquisa"
+            )
+            infos_9 = (
+                str(r9[col_infos_9]).strip()
+                if col_infos_9 and pd.notna(r9[col_infos_9]) and str(r9[col_infos_9]).strip()
+                else "-"
+            )
+            p_orig_9 = _parse_float_or_none(r9[col_p_orig_9]) if col_p_orig_9 else None
+            p_rem_9 = _parse_float_or_none(r9[col_p_rem_9]) if col_p_rem_9 else None
+
+            if col_acao_9 and pd.notna(r9[col_acao_9]) and str(r9[col_acao_9]).strip():
+                acao_9 = str(r9[col_acao_9]).strip()
+            else:
+                pq_low = _norm_str(porque_9)
+                if "estoque" in pq_low or "expost" in pq_low or "viu" in pq_low:
+                    acao_9 = "Transferir do estoque para exposição visível na loja e alinhar oferta ativa com a equipe."
+                elif "preco" in pq_low or "valor" in pq_low or "caro" in pq_low:
+                    acao_9 = "Avaliar remarcação promocional e destacar o preço em área de saldos/ofertas."
+                elif "cor" in pq_low or "estampa" in pq_low or "listra" in pq_low:
+                    acao_9 = "Montar combinações com peças lisas/neutras e testar destaque visual no salão."
+                else:
+                    acao_9 = "Revisar exposição, caimento no provador e definir ação comercial para giro."
+
+            est_atual_9 = float(
+                estoque_total_map.get((_norm_str(loja_9), _norm_str(artigo_9)), 0.0)
+            )
+            img_uri_9 = get_product_image_data_uri(artigo_9, base_dir)
+
+            # Soma peças vendidas da data da escuta de campo para frente (desconsidera o que foi vendido antes)
+            vendas_depois_9 = 0.0
+            if dt_escuta_9 is not None:
+                lista_mensal = vendas_por_chave_data.get(
+                    (_norm_str(loja_9), _norm_str(artigo_9)), []
+                )
+                for dt_mes_venda, qtd_pecas in lista_mensal:
+                    if dt_mes_venda >= dt_escuta_9:
+                        vendas_depois_9 += qtd_pecas
+
+            vendas_depois_9 = round(vendas_depois_9, 2)
+            est_atual_round = round(est_atual_9, 2)
+            ainda_encalhado_9 = "Sim" if (est_atual_round > 0 and vendas_depois_9 == 0) else "Nao"
+
+            ind9_records.append({
+                "Imagem": img_uri_9,
+                "Loja": loja_9,
+                "Data": data_9,
+                "Artigo_cor": artigo_9,
+                "Porque_nao_vende": porque_9,
+                "Dados_adicionais": infos_9,
+                "Preco_original": p_orig_9,
+                "Preco_remarcado": p_rem_9,
+                "Estoque_atual": est_atual_round,
+                "Vendas_depois_escuta": vendas_depois_9,
+                "Ainda_encalhado": ainda_encalhado_9,
+                "Plano_acao": acao_9,
+            })
+
+        artigos_ind9 = sorted({x["Artigo_cor"] for x in ind9_records if x.get("Artigo_cor")})
+        datas_ind9 = sorted(
+            {x["Data"] for x in ind9_records if x.get("Data")},
+            key=lambda s: (_parse_date_obj(s) or date.min),
+            reverse=True
+        )
+
+    del df_esc
+    gc.collect()
+
     return {
         "ind1": ind1.to_dict(orient="records"),
         "ind2": ind2.to_dict(orient="records"),
@@ -756,7 +1039,9 @@ def build_datasets():
         "ind6": ind6.to_dict(orient="records"),
         "ind7_base": ind7_base.to_dict(orient="records"),
         "ind8": ind8.to_dict(orient="records"),
+        "ind9": ind9_records,
         "colecao_atual": colecao_atual_label,
+        "dados_atualizados_ate": dados_ate_str,
         "filtros": {
             "lojas": ["Todas"] + LOJAS_ORDEM,
             "colecoes": ["Todas"] + colecoes_sv,
@@ -771,8 +1056,11 @@ def build_datasets():
             "produtos_ind7": ["Todos"] + produtos_ind7,
             "produtos_ind8": ["Todos"] + produtos_ind8,
             "artigos_ind8": ["Todos"] + artigos_ind8,
+            "artigos_ind9": ["Todos"] + artigos_ind9,
+            "datas_ind9": ["Todos"] + datas_ind9,
+            "ainda_encalhado_ind9": ["Sim", "Nao"],
         },
-        "ref_date": ref_date.strftime("%d/%m/%Y"),
+        "ref_date": dados_ate_str,
     }
 
 
@@ -834,14 +1122,14 @@ def logout():
 @app.route("/")
 @login_required
 def index():
-    ref_date = get_ref_date()
     loja_permitida = _get_loja_permitida_sessao()
+    dados_ate = DATA_CACHE.get("dados_atualizados_ate") or get_ref_date().strftime("%d/%m/%Y")
     return render_template(
         "dashboard.html",
         filtros=_get_filtros_para_usuario(loja_permitida),
         loja_permitida=loja_permitida or "",
         usuario_logado=session.get("usuario", ""),
-        ref_date=ref_date.strftime("%d/%m/%Y"),
+        ref_date=dados_ate,
     )
 
 
@@ -853,8 +1141,14 @@ def api_dados():
     ref_chave_mes = get_ref_chave_mes(ref_date)
 
     loja_permitida = _get_loja_permitida_sessao()
-    loja_solicitada = request.args.get("loja", "Todas")
-    loja = loja_permitida if loja_permitida else loja_solicitada
+    lojas_solicitadas = _get_multi_arg("loja", "Todas")
+    if loja_permitida:
+        lojas_filtro = [loja_permitida]
+    else:
+        lojas_filtro = lojas_solicitadas
+
+    def _match_loja(val_loja: str) -> bool:
+        return not lojas_filtro or val_loja in lojas_filtro
 
     i3_col_com = request.args.get("i3_col_com", "Todas")
     i3_colecao = request.args.get("i3_colecao", "Todas")
@@ -882,8 +1176,12 @@ def api_dados():
     i8_produtos = _get_multi_arg("i8_produto", "Todos")
     i8_artigos = _get_multi_arg("i8_artigo", "Todos")
 
+    i9_artigos = _get_multi_arg("i9_artigo", "Todos")
+    i9_datas = _get_multi_arg("i9_data", "Todos")
+    i9_encalhado = _get_multi_arg("i9_ainda_encalhado", "Todos")
+
     # Indicador 1
-    r1 = [x for x in DATA_CACHE["ind1"] if loja == "Todas" or x["Loja"] == loja]
+    r1 = [x for x in DATA_CACHE["ind1"] if _match_loja(x["Loja"])]
     agg1 = {}
     for x in r1:
         agg1[x["Artigo"]] = agg1.get(x["Artigo"], 0.0) + x["Pecas_Atrasadas"]
@@ -893,10 +1191,10 @@ def api_dados():
         if v > 0
     ]
 
-    # Indicador 2 (inalterado na regra de dados)
+    # Indicador 2
     r2 = [
         x for x in DATA_CACHE["ind2"]
-        if (loja == "Todas" or x["Loja"] == loja)
+        if _match_loja(x["Loja"])
         and x["Chave_Crono"] < ref_chave_crono
     ]
     agg2 = {}
@@ -912,7 +1210,7 @@ def api_dados():
     # Indicador 3
     r3 = [
         x for x in DATA_CACHE["ind3"]
-        if (loja == "Todas" or x["Loja"] == loja)
+        if _match_loja(x["Loja"])
         and (i3_col_com == "Todas" or x["Col_com"] == i3_col_com)
         and (i3_colecao == "Todas" or x["Colecao"] == i3_colecao)
     ]
@@ -928,7 +1226,7 @@ def api_dados():
     # Indicador 4
     r4 = [
         x for x in DATA_CACHE["ind4"]
-        if (loja == "Todas" or x["Loja"] == loja)
+        if _match_loja(x["Loja"])
         and (i4_col_com == "Todas" or x["Col_com"] == i4_col_com)
         and (i4_colecao == "Todas" or x["Colecao"] == i4_colecao)
     ]
@@ -944,7 +1242,7 @@ def api_dados():
     # Indicador 5
     r5 = [
         x for x in DATA_CACHE["ind5"]
-        if (loja == "Todas" or x["Loja"] == loja)
+        if _match_loja(x["Loja"])
         and (i5_ano == "Todos" or x["Ano"] == i5_ano)
         and (i5_mes == "Todos" or x["Mes"] == i5_mes)
         and (i5_grupo == "Todos" or x["Grupo"] == i5_grupo)
@@ -957,20 +1255,18 @@ def api_dados():
         chave = (x["Produto_cod"], x["Descricao_produto"])
         agg5[chave] = agg5.get(chave, 0.0) + x[campo_v]
 
-    # Estoque Físico e Estoque em Trânsito por Produto (respeitando a loja selecionada)
     est_por_prod = {}
     for x in DATA_CACHE["ind5_estoque"]:
-        if loja == "Todas" or x["Loja"] == loja:
+        if _match_loja(x["Loja"]):
             prod = x["Produto"]
             if prod not in est_por_prod:
                 est_por_prod[prod] = {"fisico": 0.0, "transito": 0.0}
             est_por_prod[prod]["fisico"] += x["Estoque_Fisico"]
             est_por_prod[prod]["transito"] += x["Estoque_Transito"]
 
-    # Pendente por Produto (respeitando a loja selecionada)
     pend_por_prod = {}
     for x in DATA_CACHE["ind5_pendente"]:
-        if loja == "Todas" or x["Loja"] == loja:
+        if _match_loja(x["Loja"]):
             prod = x["Produto"]
             pend_por_prod[prod] = pend_por_prod.get(prod, 0.0) + x["Pendente"]
 
@@ -989,10 +1285,10 @@ def api_dados():
         if val > 0
     ]
 
-    # Indicador 6: atrasado somente quando Chave_Mes < ref_chave_mes (mês passado para trás)
+    # Indicador 6
     r6 = [
         x for x in DATA_CACHE["ind6"]
-        if (loja == "Todas" or x["Loja"] == loja)
+        if _match_loja(x["Loja"])
         and (not i6_produtos or x["Produto"] in i6_produtos)
     ]
     agg6 = {}
@@ -1016,14 +1312,14 @@ def api_dados():
             "Atrasado": is_atrasado,
         })
 
-    # Indicador 7: SSS (Same Store Sales / Same Period Prior Year por Gênero e filtros)
+    # Indicador 7
     filtro_prod_4 = i7_produto[:4].upper() if i7_produto and i7_produto != "Todos" else "Todos"
     mes_alvo_num = _parse_mes_num(i7_mes) if i7_mes != "Todos" else None
     ano_alvo_num = _parse_ano_int(i7_ano) if i7_ano != "Todos" else None
 
     r7_base = [
         x for x in DATA_CACHE["ind7_base"]
-        if (loja == "Todas" or x["Loja"] == loja)
+        if _match_loja(x["Loja"])
         and (filtro_prod_4 == "Todos" or x["Produto_cod"].upper() == filtro_prod_4)
         and (i7_negocio == "Todos" or x["Negocio"] == i7_negocio)
         and (i7_grupo == "Todos" or x["Grupo"] == i7_grupo)
@@ -1087,10 +1383,10 @@ def api_dados():
 
     res7.sort(key=lambda item: item["Valor_filtrado"], reverse=True)
 
-    # Indicador 8: Cancelamentos de Pedidos da coleção atual por Motivo (com filtros de Produto e Artigo)
+    # Indicador 8
     r8 = [
         x for x in DATA_CACHE["ind8"]
-        if (loja == "Todas" or x["Loja"] == loja)
+        if _match_loja(x["Loja"])
         and (not i8_produtos or x["Produto"] in i8_produtos)
         and (not i8_artigos or x["Artigo"] in i8_artigos)
     ]
@@ -1103,6 +1399,19 @@ def api_dados():
         if v > 0
     ]
 
+    # Indicador 9: Escuta de Campo - Produtos
+    artigos_9_norm = {_norm_str(a) for a in i9_artigos}
+    datas_9_norm = {_format_data_br(d) for d in i9_datas}
+    encalhado_9_norm = {_norm_str(e) for e in i9_encalhado}
+
+    res9 = [
+        x for x in DATA_CACHE["ind9"]
+        if _match_loja(x["Loja"])
+        and (not artigos_9_norm or _norm_str(x["Artigo_cor"]) in artigos_9_norm)
+        and (not datas_9_norm or _format_data_br(x["Data"]) in datas_9_norm)
+        and (not encalhado_9_norm or _norm_str(x["Ainda_encalhado"]) in encalhado_9_norm)
+    ]
+
     totais = {
         "ind1": round(sum(item["Pecas_Atrasadas"] for item in res1), 2),
         "ind2": round(sum(item["Pecas_Atrasadas"] for item in res2), 2),
@@ -1113,6 +1422,9 @@ def api_dados():
         "ind7_sss": round(sum(item["Valor_sss"] for item in res7), 2),
         "ind7_filtrado": round(sum(item["Valor_filtrado"] for item in res7), 2),
         "ind8": round(sum(item["Pecas_Canceladas"] for item in res8), 2),
+        "ind9": len(res9),
+        "ind9_estoque": round(sum(float(item.get("Estoque_atual") or 0.0) for item in res9), 2),
+        "ind9_vendas_depois": round(sum(float(item.get("Vendas_depois_escuta") or 0.0) for item in res9), 2),
     }
 
     return jsonify({
@@ -1124,7 +1436,9 @@ def api_dados():
         "ind6": res6,
         "ind7": res7,
         "ind8": res8,
+        "ind9": res9,
         "colecao_atual": DATA_CACHE.get("colecao_atual", ""),
+        "dados_atualizados_ate": DATA_CACHE.get("dados_atualizados_ate", ref_date.strftime("%d/%m/%Y")),
         "totais": totais,
     })
 
