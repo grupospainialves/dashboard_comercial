@@ -116,6 +116,30 @@
       margin: 0;
       cursor: pointer;
     }
+    #tbl-ind9 th.num-col,
+    #tbl-ind9 td.num-col {
+      text-align: center;
+    }
+    .thumb-produto {
+      max-width: 72px;
+      max-height: 72px;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      padding: 2px;
+      display: block;
+    }
+    .sem-foto {
+      font-size: 0.78rem;
+      color: #64748b;
+    }
+    .preco-remarcado {
+      color: #15803d;
+      font-weight: 700;
+    }
   </style>
 </head>
 <body>
@@ -124,7 +148,7 @@
       <img src="{{ url_for('static', filename='icone.png') }}" alt="Ícone" class="brand-icon" />
       <div>
         <h1>Dashboard Comercial- Grupo Spaini Alves</h1>
-        <span class="ref-badge">Referência de atraso: {{ ref_date }}</span>
+        <span class="ref-badge" id="badge-dados-ate">Dados atualizados até: {{ ref_date }}</span>
       </div>
     </div>
 
@@ -441,6 +465,60 @@
         <canvas id="chart-ind8"></canvas>
       </div>
     </section>
+
+    <!-- INDICADOR 9: ESCUTA DE CAMPO - PRODUTOS -->
+    <section class="card">
+      <div class="card-header">
+        <h2 id="titulo-ind9">9. Escuta de Campo- Produtos | Estoque atual: 0 | Vendas depois da escuta de campo: 0</h2>
+        <span class="badge-alerta">Diagnóstico</span>
+      </div>
+      <div class="filters-inline">
+        <label>Artigo/cor:
+          <select id="i9-artigo" multiple data-all-label="Todos">
+            {% for a in filtros.artigos_ind9 %}
+              <option value="{{ a }}">{{ a }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Data:
+          <select id="i9-data" multiple data-all-label="Todos">
+            {% for d in filtros.datas_ind9 %}
+              <option value="{{ d }}">{{ d }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Ainda encalhado:
+          <select id="i9-ainda-encalhado" multiple data-all-label="Todos">
+            {% for opt in filtros.ainda_encalhado_ind9 %}
+              <option value="{{ opt }}">{{ opt }}</option>
+            {% endfor %}
+          </select>
+        </label>
+      </div>
+      <div class="storytelling">
+        <strong>Análise e Plano de Ação:</strong> Consolida os diagnósticos da escuta de campo sobre os itens sem giro, cruzando o relato dos vendedores com o <strong>Estoque atual</strong>. Priorize ações imediatas para itens com estoque alto ou parados há mais tempo: corrija gargalos operacionais (peças no estoque sem exposição ou desconhecidas pela equipe), ajuste o posicionamento/apelo de peças com objeção de modelagem ou cor e avalie remarcação ou remanejamento quando o giro não responder.
+      </div>
+      <div class="table-wrap" style="max-height: 420px;">
+        <table id="tbl-ind9">
+          <thead>
+            <tr>
+              <th>Imagem</th>
+              <th>Loja</th>
+              <th>Data</th>
+              <th>Artigo/cor</th>
+              <th>Porque não vende</th>
+              <th>Dados adicionais</th>
+              <th class="num-col">Preço original</th>
+              <th class="num-col">Preço remarcado</th>
+              <th class="num-col">Estoque atual</th>
+              <th class="num-col">Vendas depois da escuta de campo</th>
+              <th>Sugestão de plano de ação</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
   </main>
 
   <script>
@@ -449,9 +527,14 @@
     let metricaInd7 = "pecas";
     let chart2 = null, chart3 = null, chart4 = null, chart8 = null;
     let ultimoDados = {
-      ind1: [], ind2: [], ind3: [], ind4: [], ind5: [], ind6: [], ind7: [], ind8: [],
+      ind1: [], ind2: [], ind3: [], ind4: [], ind5: [], ind6: [], ind7: [], ind8: [], ind9: [],
       colecao_atual: "",
-      totais: { ind1: 0, ind2: 0, ind3: 0, ind4: 0, ind5: 0, ind6: 0, ind7_sss: 0, ind7_filtrado: 0, ind8: 0 }
+      dados_atualizados_ate: "{{ ref_date }}",
+      totais: {
+        ind1: 0, ind2: 0, ind3: 0, ind4: 0, ind5: 0, ind6: 0,
+        ind7_sss: 0, ind7_filtrado: 0, ind8: 0, ind9: 0,
+        ind9_estoque: 0, ind9_vendas_depois: 0
+      }
     };
 
     const multiSelectApis = {};
@@ -667,6 +750,13 @@
       return Number(val || 0).toLocaleString("pt-BR", { maximumFractionDigits: 0 });
     }
 
+    function fmtPrecoOpcional(val) {
+      if (val === null || val === undefined || val === "") return "-";
+      const n = Number(val);
+      if (Number.isNaN(n)) return "-";
+      return n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+    }
+
     function fmtPct(val) {
       const num = Number(val || 0);
       const sinal = num > 0 ? "+" : "";
@@ -763,9 +853,18 @@
       appendMultiParam(params, "i8_produto", getMultiValues("i8-produto"));
       appendMultiParam(params, "i8_artigo", getMultiValues("i8-artigo"));
 
+      appendMultiParam(params, "i9_artigo", getMultiValues("i9-artigo"));
+      appendMultiParam(params, "i9_data", getMultiValues("i9-data"));
+      appendMultiParam(params, "i9_ainda_encalhado", getMultiValues("i9-ainda-encalhado"));
+
       const resp = await fetch(`/api/dados?${params.toString()}`);
       const dados = await resp.json();
       ultimoDados = dados;
+
+      if (dados.dados_atualizados_ate) {
+        document.getElementById("badge-dados-ate").textContent =
+          `Dados atualizados até: ${dados.dados_atualizados_ate}`;
+      }
 
       const isValor5 = metricaInd5 === "valor";
       const isValor7 = metricaInd7 === "valor";
@@ -793,6 +892,9 @@
       document.getElementById("titulo-ind8").textContent =
         `8. Cancelamentos de Pedidos${sufixoCol8}: ${fmtNum(totais.ind8)}`;
 
+      document.getElementById("titulo-ind9").textContent =
+        `9. Escuta de Campo- Produtos | Estoque atual: ${fmtNum(totais.ind9_estoque)} | Vendas depois da escuta de campo: ${fmtNum(totais.ind9_vendas_depois)}`;
+
       // Indicador 1
       const tb1 = document.querySelector("#tbl-ind1 tbody");
       tb1.innerHTML = dados.ind1.length
@@ -815,7 +917,7 @@
         true
       );
 
-      // Indicador 3 (sem rótulos de dados)
+      // Indicador 3
       chart3 = renderBarChart(
         document.getElementById("chart-ind3").getContext("2d"),
         chart3,
@@ -867,7 +969,7 @@
           `).join("")
         : `<tr><td colspan="4">Nenhuma peça aguardando faturamento encontrada.</td></tr>`;
 
-      // Indicador 7: SSS
+      // Indicador 7
       const rotuloMetric7 = isValor7 ? "Valor – Líquido" : "Peças – Líquido";
       document.getElementById("th-i7-sss").textContent = `Período sss - ${rotuloMetric7}`;
       document.getElementById("th-i7-filtrado").textContent = `Periodo filtrado - ${rotuloMetric7}`;
@@ -888,7 +990,7 @@
           }).join("")
         : `<tr><td colspan="4">Nenhum dado de vendas encontrado para os filtros selecionados.</td></tr>`;
 
-      // Indicador 8: Cancelamentos de Pedidos por Motivo (com rótulo de dados)
+      // Indicador 8
       chart8 = renderBarChart(
         document.getElementById("chart-ind8").getContext("2d"),
         chart8,
@@ -898,6 +1000,35 @@
         false,
         true
       );
+
+      // Indicador 9: Escuta de Campo - Produtos
+      const tb9 = document.querySelector("#tbl-ind9 tbody");
+      const lista9 = dados.ind9 || [];
+      tb9.innerHTML = lista9.length
+        ? lista9.map(r => {
+            const imgHtml = r.Imagem
+              ? `<img src="${r.Imagem}" alt="${r.Artigo_cor}" class="thumb-produto" />`
+              : `<span class="sem-foto">Sem foto</span>`;
+            const remHtml = (r.Preco_remarcado !== null && r.Preco_remarcado !== undefined)
+              ? `<span class="preco-remarcado">${fmtPrecoOpcional(r.Preco_remarcado)}</span>`
+              : "-";
+            return `
+              <tr>
+                <td>${imgHtml}</td>
+                <td><strong>${r.Loja}</strong></td>
+                <td>${r.Data || "-"}</td>
+                <td><strong>${r.Artigo_cor}</strong></td>
+                <td>${r.Porque_nao_vende}</td>
+                <td>${r.Dados_adicionais || "-"}</td>
+                <td class="num-col">${fmtPrecoOpcional(r.Preco_original)}</td>
+                <td class="num-col">${remHtml}</td>
+                <td class="num-col"><strong>${fmtNum(r.Estoque_atual)}</strong></td>
+                <td class="num-col"><strong>${fmtNum(r.Vendas_depois_escuta)}</strong></td>
+                <td>${r.Plano_acao}</td>
+              </tr>
+            `;
+          }).join("")
+        : `<tr><td colspan="11">Nenhum registro de escuta de campo encontrado para os filtros selecionados.</td></tr>`;
     }
 
     function ensureSpace(doc, y, neededHeight = 35) {
@@ -958,11 +1089,15 @@
       const i7Mes = getMultiSummary("i7-mes");
       const i8Produto = getMultiSummary("i8-produto");
       const i8Artigo = getMultiSummary("i8-artigo");
+      const i9Artigo = getMultiSummary("i9-artigo");
+      const i9Data = getMultiSummary("i9-data");
+      const i9Encalhado = getMultiSummary("i9-ainda-encalhado");
       const isValor5 = metricaInd5 === "valor";
       const isValor7 = metricaInd7 === "valor";
       const metricaTexto5 = isValor5 ? "Venda - Valor Líquido" : "Peças – Líquido";
       const metricaTexto7 = isValor7 ? "Valor – Líquido" : "Peças – Líquido";
       const totaisPdf = ultimoDados.totais || {};
+      const dadosAtePdf = ultimoDados.dados_atualizados_ate || "{{ ref_date }}";
 
       // Cabeçalho do PDF
       doc.setFillColor(51, 71, 91);
@@ -974,7 +1109,7 @@
 
       doc.setFont("helvetica", "normal");
       doc.setFontSize(9);
-      doc.text(`Referência de atraso: {{ ref_date }} | Gerado em: ${new Date().toLocaleString("pt-BR")}`, 14, 18);
+      doc.text(`Dados atualizados até: ${dadosAtePdf} | Gerado em: ${new Date().toLocaleString("pt-BR")}`, 14, 18);
 
       // Resumo dos filtros aplicados
       let y = 30;
@@ -994,7 +1129,8 @@
         `Indicador 5 (Ranking): Ano = ${i5Ano} | Mês = ${i5Mes} | Grupo = ${i5Grupo} | Gênero = ${i5Genero} | Negócio = ${i5Negocio} | Métrica = ${metricaTexto5}`,
         `Indicador 6 (Faturamento): Produto = ${i6Produto} | Atrasado = ${i6Atrasado}`,
         `Indicador 7 (SSS): Produto = ${i7Produto} | Negócio = ${i7Negocio} | Grupo = ${i7Grupo} | Ano = ${i7Ano} | Mês = ${i7Mes} | Métrica = ${metricaTexto7}`,
-        `Indicador 8 (Cancelamentos): Produto = ${i8Produto} | Artigo = ${i8Artigo}`
+        `Indicador 8 (Cancelamentos): Produto = ${i8Produto} | Artigo = ${i8Artigo}`,
+        `Indicador 9 (Escuta de Campo): Artigo/cor = ${i9Artigo} | Data = ${i9Data} | Ainda encalhado = ${i9Encalhado}`
       ];
       linhasFiltro.forEach(txt => {
         doc.text(txt, 14, y);
@@ -1135,6 +1271,47 @@
         y
       );
       y = addChartImage(doc, "chart-ind8", y, 56);
+
+      // 9. Escuta de Campo - Produtos
+      const lista9Pdf = ultimoDados.ind9 || [];
+      y = addSectionTitle(
+        doc,
+        `9. Escuta de Campo- Produtos | Estoque atual: ${fmtNum(totaisPdf.ind9_estoque)} | Vendas depois da escuta de campo: ${fmtNum(totaisPdf.ind9_vendas_depois)}`,
+        y
+      );
+      doc.autoTable({
+        startY: y,
+        head: [[
+          "Loja",
+          "Data",
+          "Artigo/cor",
+          "Porque não vende",
+          "Dados adicionais",
+          "Preço orig.",
+          "Preço remarc.",
+          "Estoque atual",
+          "Vendas depois da escuta",
+          "Plano de ação"
+        ]],
+        body: lista9Pdf.length
+          ? lista9Pdf.map(r => [
+              r.Loja,
+              r.Data || "-",
+              r.Artigo_cor,
+              r.Porque_nao_vende,
+              r.Dados_adicionais || "-",
+              fmtPrecoOpcional(r.Preco_original),
+              fmtPrecoOpcional(r.Preco_remarcado),
+              fmtNum(r.Estoque_atual),
+              fmtNum(r.Vendas_depois_escuta),
+              r.Plano_acao
+            ])
+          : [["-", "-", "-", "Nenhum registro de escuta de campo encontrado.", "-", "-", "-", "-", "-", "-"]],
+        theme: "grid",
+        headStyles: { fillColor: [51, 71, 91], fontSize: 7.5 },
+        bodyStyles: { fontSize: 7.5, textColor: [31, 41, 55] },
+        margin: { left: 10, right: 10 }
+      });
 
       const slugLoja = String(loja).toLowerCase().replace(/[^a-z0-9]+/g, "_");
       doc.save(`dash_comercial_${slugLoja}.pdf`);
