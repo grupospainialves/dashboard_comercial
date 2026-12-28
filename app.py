@@ -578,7 +578,9 @@ def build_datasets():
             is_pend_susp = status_cap in ("Pendente", "Suspensa")
 
             if loja and is_pend_susp:
-                if chave_crono is not None and chave_crono < ref_chave_crono:
+                is_atrasado = bool(chave_crono is not None and chave_crono < ref_chave_crono)
+
+                if is_atrasado:
                     k1 = (loja, artigo_clean)
                     agg_ind1[k1] = agg_ind1.get(k1, 0.0) + pecas
 
@@ -587,7 +589,7 @@ def build_datasets():
                         agg_ind2[k2] = agg_ind2.get(k2, 0.0) + pecas
 
                 if mmyy is not None and chave_mes is not None:
-                    k6 = (loja, produto_cod, item_clean, chave_mes, mmyy)
+                    k6 = (loja, produto_cod, item_clean, chave_mes, mmyy, is_atrasado)
                     agg_ind6[k6] = agg_ind6.get(k6, 0.0) + pecas
                     if produto_cod:
                         produtos_ind6_set.add(produto_cod)
@@ -618,8 +620,18 @@ def build_datasets():
         for (lj, cc, emb), val in sorted(agg_ind2.items(), key=lambda x: (x[0][0], x[0][1]))
     ]
     ind6 = [
-        {"Loja": lj, "Produto": prod, "Item": itm, "Chave_Mes": cm, "Embarque_MMYY": emb, "Pecas_Aguardando": val}
-        for (lj, prod, itm, cm, emb), val in sorted(agg_ind6.items(), key=lambda x: (x[0][0], x[0][4], -x[1]))
+        {
+            "Loja": lj,
+            "Produto": prod,
+            "Item": itm,
+            "Chave_Mes": cm,
+            "Embarque_MMYY": emb,
+            "Atrasado": atrasado,
+            "Pecas_Aguardando": val,
+        }
+        for (lj, prod, itm, cm, emb, atrasado), val in sorted(
+            agg_ind6.items(), key=lambda x: (x[0][0], x[0][4], -x[1])
+        )
     ]
     ind5_pendente = [
         {"Loja": lj, "Produto": prod, "Pendente": val}
@@ -1087,7 +1099,6 @@ def api_dados():
     cache = get_data_cache()
     ref_date = get_ref_date()
     ref_chave_crono = get_ref_chave_crono(ref_date)
-    ref_chave_mes = get_ref_chave_mes(ref_date)
 
     loja_permitida = _get_loja_permitida_sessao()
     lojas_solicitadas = _get_multi_arg("loja", "Todas")
@@ -1225,20 +1236,22 @@ def api_dados():
         if val > 0
     ]
 
-    # Indicador 6
+    # Indicador 6 (mesma regra de quinzena dos indicadores 1 e 2; agrupado por mês/ano sem quinzena)
     agg6 = {}
     for x in cache["ind6"]:
         if _match_loja(x["Loja"]) and (not i6_produtos or x["Produto"] in i6_produtos):
-            chave = (x["Produto"], x["Item"], x["Embarque_MMYY"], int(x["Chave_Mes"]))
+            is_atrasado = bool(x.get("Atrasado", False))
+            rotulo_atrasado = "Sim" if is_atrasado else "Não"
+            if i6_atrasados and rotulo_atrasado not in i6_atrasados:
+                continue
+            chave = (x["Produto"], x["Item"], x["Embarque_MMYY"], int(x["Chave_Mes"]), is_atrasado)
             agg6[chave] = agg6.get(chave, 0.0) + x["Pecas_Aguardando"]
 
     res6 = []
-    for (prod, item_nome, emb, c_mes), val in sorted(agg6.items(), key=lambda item: (item[0][2], -item[1])):
+    for (prod, item_nome, emb, _c_mes, is_atrasado), val in sorted(
+        agg6.items(), key=lambda item: (item[0][2], -item[1])
+    ):
         if val <= 0:
-            continue
-        is_atrasado = bool(c_mes < ref_chave_mes)
-        rotulo_atrasado = "Sim" if is_atrasado else "Não"
-        if i6_atrasados and rotulo_atrasado not in i6_atrasados:
             continue
         res6.append({
             "Produto": prod,
